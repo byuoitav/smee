@@ -86,6 +86,7 @@ func main() {
 
 	deps.build()
 	defer deps.cleanup()
+	deps.log.Debug("Starting smee service", zap.Int("port", deps.Port), zap.Bool("alertManagerEnabled", !deps.DisableAlertManager))
 
 	g, ctx := errgroup.WithContext(context.Background())
 
@@ -118,6 +119,6 @@ func main() {
 	})
 
 	if err := g.Wait(); err != nil {
-		deps.log.Fatal(err.Error())
+		deps.log.Fatal("service stopped", zap.Error(err))
 	}
 }

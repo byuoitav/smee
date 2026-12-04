@@ -16,7 +16,7 @@ import (
 // probably for all of the caches, not just this one (issuecache, maintenancecache, ...maybe that's all of them)
 
 type Cache struct {
-	IssueStore    smee.IssueStore
+	smee.IssueStore
 	IncidentStore smee.IncidentStore
 	Log           *zap.Logger
 
@@ -30,6 +30,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 	c.issuesMu.Lock()
 	defer c.issuesMu.Unlock()
 
+	c.Log.Debug("Starting issue cache sync")
 	c.issues = make(map[string]smee.Issue)
 
 	if c.IssueStore != nil {
@@ -43,7 +44,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Info("Synced cache", zap.Int("issueCount", len(c.issues)))
+	c.Log.Debug("Finished issue cache sync", zap.Int("issueCount", len(c.issues)))
 	return nil
 }
 

@@ -1,0 +1,124 @@
+param(
+    [Parameter(Position = 0)]
+    [string]$Command = "help"
+)
+
+$ErrorActionPreference = "Stop"
+$NAME = "smee"
+$OWNER = "byuoitav"
+$DOCKER_URL = "docker.pkg.github.com"
+$DOCKER_PKG = "$DOCKER_URL/$OWNER/$NAME"
+$BUILD_DIR = "dist"
+$BIN_NAME = "$NAME-linux-amd64"
+$PRD_TAG_REGEX = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+$DEV_TAG_REGEX = '^v[0-9]+\.[0-9]+\.[0-9]+-.+$'
+
+function Invoke-Checked {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Program failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Get-ImageTag {
+    $script:COMMIT_HASH = (git rev-parse --short HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read the current Git commit." }
+
+    [string]$tag = git describe --exact-match --tags HEAD 2>$null
+    $tag = $tag.Trim()
+    if ($LASTEXITCODE -eq 0 -and $tag) { return $tag }
+    return $script:COMMIT_HASH
+}
+
+$TAG = Get-ImageTag
+
+function Deps {
+    Invoke-Checked "go" @("mod", "download")
+    Push-Location website
+    try { Invoke-Checked "npm" @("install") }
+    finally { Pop-Location }
+}
+
+function Build {
+    if (Test-Path -LiteralPath $BUILD_DIR) {
+        Remove-Item -LiteralPath $BUILD_DIR -Recurse -Force
+    }
+    New-Item -Path $BUILD_DIR -ItemType Directory -Force | Out-Null
+
+    $oldGoos = $env:GOOS
+    $oldGoarch = $env:GOARCH
+    $oldCgo = $env:CGO_ENABLED
+    try {
+        $env:GOOS = "linux"
+        $env:GOARCH = "amd64"
+        $env:CGO_ENABLED = "0"
+        Invoke-Checked "go" @("build", "-v", "-o", "$BUILD_DIR/$BIN_NAME", "./cmd/alertmanager")
+    }
+    finally {
+        $env:GOOS = $oldGoos
+        $env:GOARCH = $oldGoarch
+        $env:CGO_ENABLED = $oldCgo
+    }
+
+    Push-Location website
+    try { Invoke-Checked "npm" @("run", "build") }
+    finally { Pop-Location }
+
+    $websiteOutput = "website/dist/website"
+    if (-not (Test-Path $websiteOutput)) {
+        throw "Expected website build output at $websiteOutput."
+    }
+    New-Item -Path "$BUILD_DIR/website" -ItemType Directory -Force | Out-Null
+    Copy-Item -Path "$websiteOutput/*" -Destination "$BUILD_DIR/website" -Recurse -Force
+    Write-Host "Build output is located in ./$BUILD_DIR/."
+}
+
+function Clean {
+    if (Test-Path -LiteralPath $BUILD_DIR) {
+        Remove-Item -LiteralPath $BUILD_DIR -Recurse -Force
+    }
+    Invoke-Checked "go" @("clean")
+}
+
+function Get-ImageName {
+    if ($TAG -eq $COMMIT_HASH -or $TAG -match $DEV_TAG_REGEX) {
+        return "$DOCKER_PKG/${NAME}-dev:$TAG"
+    }
+    if ($TAG -match $PRD_TAG_REGEX) {
+        return "$DOCKER_PKG/${NAME}:$TAG"
+    }
+    throw "Tag '$TAG' does not match a supported version format (vX.Y.Z or vX.Y.Z-suffix)."
+}
+
+function Image {
+    Deps
+    Build
+    $imageName = Get-ImageName
+    Invoke-Checked "docker" @("build", "-f", "dockerfile", "--build-arg", "NAME=$BIN_NAME", "-t", $imageName, $BUILD_DIR)
+    Write-Host "Built image: $imageName"
+}
+
+function Deploy {
+    Image
+    if (-not $env:DOCKER_USERNAME -or -not $env:DOCKER_PASSWORD) {
+        throw "Set DOCKER_USERNAME and DOCKER_PASSWORD before deploying."
+    }
+    $env:DOCKER_PASSWORD | docker login $DOCKER_URL --username $env:DOCKER_USERNAME --password-stdin
+    if ($LASTEXITCODE -ne 0) { throw "Docker login failed." }
+    Invoke-Checked "docker" @("push", (Get-ImageName))
+}
+
+switch ($Command.ToLowerInvariant()) {
+    "all" { Deps; Build }
+    "build" { Build }
+    "deps" { Deps }
+    "clean" { Clean }
+    "image" { Image }
+    "docker" { Image }
+    "deploy" { Deploy }
+    default {
+        Write-Output "Usage: .\makefile.ps1 <target>"
+        Write-Output "Targets: all, build, deps, clean, image (builds a local image from the current tag), deploy (builds and pushes)"
+    }
+}

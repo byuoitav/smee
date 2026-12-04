@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/byuoitav/smee/internal/smee"
+	"go.uber.org/zap"
 )
 
 func (c *Client) ActiveIssue(ctx context.Context, roomID string) (smee.Issue, error) {
@@ -35,6 +36,7 @@ func (c *Client) ActiveIssue(ctx context.Context, roomID string) (smee.Issue, er
 }
 
 func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
+	c.Log.Debug("Loading active issue IDs")
 	tx, err := c.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("unable to start tx: %w", err)
@@ -47,15 +49,18 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to get active issue ids: %w", err)
 	}
+	c.Log.Debug("Loaded active issue IDs", zap.Int("issueCount", len(issIds)))
 
 	var smeeIssues []smee.Issue
 	for _, issID := range issIds {
+		c.Log.Debug("Loading active issue", zap.Int("issueID", issID))
 		smeeIss, err := c.smeeIssue(ctx, tx, issID)
 		if err != nil {
 			return nil, fmt.Errorf("unable to get smeeIssue (%v): %w", issID, err)
 		}
 
 		smeeIssues = append(smeeIssues, smeeIss)
+		c.Log.Debug("Loaded active issue", zap.Int("issueID", issID), zap.Int("alertCount", len(smeeIss.Alerts)), zap.Int("eventCount", len(smeeIss.Events)))
 	}
 
 	if err := tx.Commit(ctx); err != nil {

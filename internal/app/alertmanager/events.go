@@ -15,6 +15,7 @@ func (m *Manager) generateEventAlerts(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("unable to start event stream: %w", err)
 	}
+	defer stream.Close()
 
 	for {
 		select {
@@ -23,6 +24,7 @@ func (m *Manager) generateEventAlerts(ctx context.Context) error {
 		default:
 			event, err := stream.Next(ctx)
 			if err != nil {
+				m.Log.Error("event alert stream stopped", zap.Error(err))
 				return fmt.Errorf("unable to get next event: %w", err)
 			}
 
@@ -74,6 +76,7 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("unable to start event stream: %w", err)
 	}
+	defer stream.Close()
 
 	for {
 		select {
@@ -82,12 +85,13 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 		default:
 			event, err := stream.Next(ctx)
 			if err != nil {
+				m.Log.Error("event close stream stopped", zap.Error(err))
 				return fmt.Errorf("unable to get next event: %w", err)
 			}
 
 			alerts, err := m.IssueStore.ActiveAlerts(ctx)
 			if err != nil {
-				// TODO log instead of fail?
+				m.Log.Error("unable to load active alerts while processing event", zap.String("roomID", event.RoomID), zap.String("deviceID", event.DeviceID), zap.String("key", event.Key), zap.Error(err))
 				return fmt.Errorf("unable to get active alerts: %w", err)
 			}
 
@@ -95,7 +99,7 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 				alert := alerts[i]
 				config, ok := m.AlertConfigs[alert.Type]
 				if !ok {
-					// TODO log that i don't know how to handle this alert
+					m.Log.Debug("Skipping active alert with no close configuration", zap.String("type", alert.Type), zap.String("issueID", alert.IssueID), zap.String("alertID", alert.ID))
 					continue
 				}
 

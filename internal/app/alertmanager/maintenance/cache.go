@@ -21,6 +21,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 	c.roomsMu.Lock()
 	defer c.roomsMu.Unlock()
 
+	c.Log.Debug("Starting maintenance cache sync")
 	c.rooms = make(map[string]smee.MaintenanceInfo)
 
 	if c.MaintenanceStore != nil {
@@ -34,7 +35,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Info("Synced cache", zap.Int("roomsInMaintenance", len(c.rooms)))
+	c.Log.Debug("Finished maintenance cache sync", zap.Int("roomsInMaintenance", len(c.rooms)))
 	return nil
 }
 
