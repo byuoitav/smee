@@ -15,20 +15,21 @@ Smee is BYU OIT AV's room-monitoring service. It consumes device events and Redi
 ## Requirements
 
 - Go (the repository's CI currently uses Go 1.17)
-- Node.js 16 and npm for the Angular website
-- `protoc` and the Go protobuf plugins when regenerating protobuf sources
+- `protoc` and the pinned Go protobuf plugins only when changing `proto/av-cli.proto`
 - PostgreSQL, Redis, and the event hub for a full service deployment
 - Docker to build container images
 
 ## Build
 
-The Makefile builds the Linux amd64 service binary and website into `dist/`:
+The build packages the Linux amd64 service binary with the website from `website-vanilla/` into `dist/`:
 
 ```sh
 make build
 ```
 
-`make build` runs `make deps`, which generates protobuf sources, downloads Go modules, installs website dependencies, and then builds both the service and website. `protoc` must be on `PATH` for protobuf generation.
+`make build` uses the Go dependencies checked into `vendor/` and the generated protobuf sources checked into `proto/`. It does not require network access or `protoc`.
+
+The BYU Go modules used by Smee are copied into `vendor/`, so building this repo does not fetch source from other BYU repos. The copies are trimmed to the APIs Smee uses. `go.mod` and `vendor/modules.txt` retain module/version metadata; running `go mod vendor` restores upstream package contents, so review and reapply the local trims when refreshing dependencies. To regenerate protobuf files after editing the schema, run `make generate-proto` (or `./makefile.ps1 generate-proto` on Windows).
 
 The PowerShell makefile provides the corresponding Windows workflow:
 
@@ -49,7 +50,7 @@ Image tags follow the existing Makefile convention:
 - A `vX.Y.Z-suffix` tag uses the `smee-dev` image name and that tag.
 - A `vX.Y.Z` tag uses the `smee` image name and that tag.
 
-The image is built from `dist/` using the repository's `dockerfile`. `make docker` builds the image on Unix-like systems. `make deploy` builds and pushes it to the GitHub package registry; configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` first. The PowerShell equivalent is `makefile.ps1 deploy`.
+The image is built from the default vanilla `dist/` output using the repository's `dockerfile`. `make docker` builds the image on Unix-like systems. `make deploy` builds and pushes it to the GitHub package registry; configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` first. The PowerShell equivalent is `makefile.ps1 deploy`.
 
 ## Configuration
 
@@ -105,6 +106,10 @@ The health endpoint currently returns HTTP 200 when the HTTP server can answer; 
 ## Database migrations
 
 PostgreSQL schema changes are in `migrations/` as ordered `.up.sql` and `.down.sql` files. The service does not run migrations on startup. Apply migrations with the deployment's PostgreSQL migration process before starting a version that requires them.
+
+## Website
+
+The site is implemented with plain HTML, CSS, and JavaScript in [`website-vanilla/`](website-vanilla/). To run a local preview, follow [`website-vanilla/README.md`](website-vanilla/README.md).
 
 ## Development commands
 

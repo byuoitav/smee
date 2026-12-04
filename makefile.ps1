@@ -34,10 +34,33 @@ function Get-ImageTag {
 $TAG = Get-ImageTag
 
 function Deps {
-    Invoke-Checked "go" @("mod", "download")
-    Push-Location website
-    try { Invoke-Checked "npm" @("install") }
-    finally { Pop-Location }
+	if (-not (Test-Path -LiteralPath "vendor/modules.txt")) {
+		throw "Checked-in Go dependencies are missing. Restore vendor/modules.txt or run 'go mod vendor' to refresh vendor/."
+	}
+	Write-Host "Using checked-in Go dependencies from vendor/."
+}
+
+function Generate-Proto {
+	if (-not (Get-Command "protoc" -ErrorAction SilentlyContinue)) {
+		throw "protoc is required to regenerate the Go protobuf package. Install protoc and add it to PATH, then rerun this target."
+	}
+
+	Write-Host "Installing pinned Go protobuf generators..."
+	Invoke-Checked "go" @("install", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.27.1")
+	Invoke-Checked "go" @("install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.2.0")
+
+	$goBin = (& go env GOBIN).Trim()
+	if (-not $goBin) {
+		$goBin = Join-Path ((& go env GOPATH).Trim()) "bin"
+	}
+	$oldPath = $env:PATH
+	$env:PATH = "$goBin;$oldPath"
+	try {
+		Invoke-Checked "go" @("generate", "./cmd/alertmanager/deps.go")
+	}
+	finally {
+		$env:PATH = $oldPath
+	}
 }
 
 function Build {
@@ -61,16 +84,8 @@ function Build {
         $env:CGO_ENABLED = $oldCgo
     }
 
-    Push-Location website
-    try { Invoke-Checked "npm" @("run", "build") }
-    finally { Pop-Location }
-
-    $websiteOutput = "website/dist/website"
-    if (-not (Test-Path $websiteOutput)) {
-        throw "Expected website build output at $websiteOutput."
-    }
     New-Item -Path "$BUILD_DIR/website" -ItemType Directory -Force | Out-Null
-    Copy-Item -Path "$websiteOutput/*" -Destination "$BUILD_DIR/website" -Recurse -Force
+    Copy-Item -Path @("website-vanilla/index.html", "website-vanilla/app.css", "website-vanilla/app.js", "website-vanilla/favicon.ico") -Destination "$BUILD_DIR/website" -Force
     Write-Host "Build output is located in ./$BUILD_DIR/."
 }
 
@@ -94,6 +109,7 @@ function Get-ImageName {
 function Image {
     Deps
     Build
+    Write-Host "Using image tag: $TAG"
     $imageName = Get-ImageName
     Invoke-Checked "docker" @("build", "-f", "dockerfile", "--build-arg", "NAME=$BIN_NAME", "-t", $imageName, $BUILD_DIR)
     Write-Host "Built image: $imageName"
@@ -113,12 +129,13 @@ switch ($Command.ToLowerInvariant()) {
     "all" { Deps; Build }
     "build" { Build }
     "deps" { Deps }
+    "generate-proto" { Generate-Proto }
     "clean" { Clean }
     "image" { Image }
     "docker" { Image }
     "deploy" { Deploy }
     default {
         Write-Output "Usage: .\makefile.ps1 <target>"
-        Write-Output "Targets: all, build, deps, clean, image (builds a local image from the current tag), deploy (builds and pushes)"
+        Write-Output "Targets: all, build, deps, generate-proto, clean, image, deploy"
     }
 }

@@ -19,7 +19,7 @@ DEV_TAG_REGEX := "v[0-9]+\.[0-9]+\.[0-9]+-.+"
 # go stuff
 PKG_LIST := $(shell go list ${PKG}/...)
 
-.PHONY: all deps build test test-cov clean
+.PHONY: all deps generate-proto build test test-cov clean
 
 all: clean build
 
@@ -32,18 +32,16 @@ test-cov: deps
 lint: deps
 	@golangci-lint run --tests=false
 
-# must have protoc installed
 deps:
+	@test -f vendor/modules.txt || (echo Missing checked-in Go dependencies under vendor/ && exit 1)
+	@echo Using checked-in Go dependencies from vendor/.
+
+generate-proto:
 	@echo Generating protobuf files...
-	@go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-	@go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
-	@go generate ./...
+	@go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.27.1
+	@go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.2.0
+	@go generate ./cmd/alertmanager/deps.go
 
-	@echo Downloading dependencies...
-	@go mod download
-
-	@echo Setting Up Node
-	@cd website && npm install
 
 build: deps
 	@mkdir -p dist
@@ -53,8 +51,9 @@ build: deps
 	@cd cmd/alertmanager/ && env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -v -o ../../dist/smee-linux-amd64
 
 	@echo
-	@echo Building website frontend...
-	@cd website/ && npm run-script build && ls -la && mv ./dist/website ../dist/website && rmdir ./dist
+	@echo Copying vanilla website...
+	@mkdir -p dist/website
+	@cp website-vanilla/index.html website-vanilla/app.css website-vanilla/app.js website-vanilla/favicon.ico dist/website/
 
 	@echo
 	@echo Build output is located in ./dist/.

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#424242">
+  <meta name="description" content="BYU OIT AV room monitoring">
+  <title>AV Monitoring - BYU OIT</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/dashboard" data-link>BYU OIT <span>AV Monitoring</span></a>
+    <div class="topbar-right">
+      <span class="user-name" id="user-name"></span>
+      <button class="user-menu" id="user-menu" type="button" aria-label="User menu" aria-expanded="false">▾</button>
+      <div class="user-dropdown" id="user-dropdown" hidden>
+        <button type="button" data-action="logout">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <nav class="sidebar" aria-label="Main navigation">
+      <a href="/dashboard" data-link data-nav="dashboard"><span class="nav-icon">▦</span>Dashboard</a>
+      <a href="/rooms" data-link data-nav="rooms"><span class="nav-icon">⌂</span>Rooms</a>
+      <a href="/commands" data-link data-nav="commands"><span class="nav-icon">⌘</span>Commands</a>
+    </nav>
+    <main class="main-content" id="app" tabindex="-1"></main>
+  </div>
+
+  <dialog class="modal" id="modal" aria-labelledby="modal-title"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
