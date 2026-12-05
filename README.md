@@ -50,7 +50,7 @@ Image tags follow the existing Makefile convention:
 - A `vX.Y.Z-suffix` tag uses the `smee-dev` image name and that tag.
 - A `vX.Y.Z` tag uses the `smee` image name and that tag.
 
-The image is built from the default vanilla `dist/` output using the repository's `dockerfile`. `make docker` builds the image on Unix-like systems. `make deploy` builds and pushes it to the GitHub package registry; configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` first. The PowerShell equivalent is `makefile.ps1 deploy`.
+The image is built from the default vanilla `dist/` output using the repository's `dockerfile`. `make docker` builds the image on Unix-like systems. `make deploy` builds and pushes it to GitHub Container Registry; configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` first. `DOCKER_PASSWORD` must be a GitHub classic personal access token with `write:packages` access to Smee. The PowerShell equivalent is `makefile.ps1 deploy`.
 
 ## Configuration
 
@@ -124,4 +124,6 @@ The PowerShell script supports `deps`, `build`, `image`, `deploy`, and `clean` t
 
 ## Troubleshooting
 
-Use `--log-level debug` to see startup cache-sync progress and event-stream reconnect attempts. Issue-cache sync logs the active issue count and the issue ID and database-read stage being processed. A startup failure is also reported with the underlying database or timeout error.
+Use `--log-level debug` to see startup cache-sync progress and event-stream reconnect attempts. Issue-cache sync logs row counts and elapsed time for active issues and their related data. A startup failure is also reported with the underlying database or timeout error.
+
+Startup restores active issues and their alerts, incidents, and event history from PostgreSQL. The cache loader batches related rows across all active issues rather than issuing four database queries for every issue. Migration `0006_add_issue_cache_indexes` adds lookup indexes that further speed this load; apply it during a suitable database maintenance window. The application works without this optional index migration, and the startup cache deadline remains two minutes as a safety limit.

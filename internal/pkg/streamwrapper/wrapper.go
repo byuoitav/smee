@@ -67,6 +67,28 @@ func (s *StreamWrapper) Stream(ctx context.Context) (smee.EventStream, error) {
 }
 
 func (s *StreamWrapper) startStream(stream smee.EventStream) {
+	var outageStarted time.Time
+	var outageReported bool
+	markOutage := func(err error, message string) {
+		if outageReported {
+			return
+		}
+		outageStarted = time.Now()
+		outageReported = true
+		if s.Log != nil {
+			s.Log.Warn(message, zap.Error(err))
+		}
+	}
+	markRecovered := func() {
+		if !outageReported {
+			return
+		}
+		if s.Log != nil {
+			s.Log.Info("Shared event stream recovered", zap.Duration("outageDuration", time.Since(outageStarted)))
+		}
+		outageReported = false
+	}
+
 	defer func() {
 		s.mu.Lock()
 		if len(s.streams) > 0 {
@@ -97,14 +119,9 @@ func (s *StreamWrapper) startStream(stream smee.EventStream) {
 	for {
 		if stream == nil {
 			var err error
-			if s.Log != nil {
-				s.Log.Debug("Reconnecting shared event stream")
-			}
 			stream, err = s.EventStreamer.Stream(context.Background())
 			if err != nil {
-				if s.Log != nil {
-					s.Log.Debug("Unable to reconnect shared event stream", zap.Error(err))
-				}
+				markOutage(err, "Unable to reconnect shared event stream")
 				if !s.waitBeforeRetry() {
 					return
 				}
@@ -116,6 +133,7 @@ func (s *StreamWrapper) startStream(stream smee.EventStream) {
 		event, err := stream.Next(nextCtx)
 		cancel()
 		if err == nil {
+			markRecovered()
 			if done := distribute(event); done {
 				_ = stream.Close()
 				return
@@ -123,8 +141,8 @@ func (s *StreamWrapper) startStream(stream smee.EventStream) {
 			continue
 		}
 
-		if s.Log != nil {
-			s.Log.Debug("Shared event stream read failed; reconnecting", zap.Error(err))
+		if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			markOutage(err, "Shared event stream read failed; reconnecting")
 		}
 		_ = stream.Close()
 		stream = nil

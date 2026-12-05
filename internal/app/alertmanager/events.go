@@ -78,6 +78,11 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 	}
 	defer stream.Close()
 
+	// Some alert types are closed by state reconciliation instead of events.
+	// Report missing event-close configuration once per type, not once per
+	// active alert for every event received.
+	reportedWithoutCloseConfig := make(map[string]struct{})
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -99,7 +104,10 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 				alert := alerts[i]
 				config, ok := m.AlertConfigs[alert.Type]
 				if !ok {
-					m.Log.Debug("Skipping active alert with no close configuration", zap.String("type", alert.Type), zap.String("issueID", alert.IssueID), zap.String("alertID", alert.ID))
+					if _, reported := reportedWithoutCloseConfig[alert.Type]; !reported {
+						reportedWithoutCloseConfig[alert.Type] = struct{}{}
+						m.Log.Debug("Active alert type has no event close rule; skipping event-based close", zap.String("type", alert.Type))
+					}
 					continue
 				}
 

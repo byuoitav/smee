@@ -1,7 +1,7 @@
 NAME := smee
 OWNER := byuoitav
 PKG := github.com/${OWNER}/${NAME}
-DOCKER_URL := docker.pkg.github.com
+DOCKER_URL := ghcr.io
 DOCKER_PKG := ${DOCKER_URL}/${OWNER}/${NAME}
 
 # version:
@@ -77,7 +77,7 @@ else ifneq ($(shell echo ${TAG} | grep -x -E ${PRD_TAG_REGEX}),)
 endif
 
 deploy: docker
-	@echo Logging into Github Package Registry
+	@echo Logging into GitHub Container Registry
 	@docker login ${DOCKER_URL} -u ${DOCKER_USERNAME} -p ${DOCKER_PASSWORD}
 
 ifeq (${COMMIT_HASH}, ${TAG})

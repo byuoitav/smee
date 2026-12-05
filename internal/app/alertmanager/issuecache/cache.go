@@ -30,7 +30,8 @@ func (c *Cache) Sync(ctx context.Context) error {
 	c.issuesMu.Lock()
 	defer c.issuesMu.Unlock()
 
-	c.Log.Debug("Starting issue cache sync")
+	started := time.Now()
+	c.Log.Info("Starting issue cache sync")
 	c.issues = make(map[string]smee.Issue)
 
 	if c.IssueStore != nil {
@@ -44,7 +45,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Debug("Finished issue cache sync", zap.Int("issueCount", len(c.issues)))
+	c.Log.Info("Finished issue cache sync", zap.Int("issueCount", len(c.issues)), zap.Duration("elapsed", time.Since(started)))
 	return nil
 }
 

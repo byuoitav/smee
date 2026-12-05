@@ -86,7 +86,7 @@ func main() {
 
 	deps.build()
 	defer deps.cleanup()
-	deps.log.Debug("Starting smee service", zap.Int("port", deps.Port), zap.Bool("alertManagerEnabled", !deps.DisableAlertManager))
+	deps.log.Info("Starting Smee service", zap.Int("port", deps.Port), zap.Bool("alertManagerEnabled", !deps.DisableAlertManager))
 
 	g, ctx := errgroup.WithContext(context.Background())
 

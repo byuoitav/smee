@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $NAME = "smee"
 $OWNER = "byuoitav"
-$DOCKER_URL = "docker.pkg.github.com"
+$DOCKER_URL = "ghcr.io"
 $DOCKER_PKG = "$DOCKER_URL/$OWNER/$NAME"
 $BUILD_DIR = "dist"
 $BIN_NAME = "$NAME-linux-amd64"
@@ -32,6 +32,7 @@ function Get-ImageTag {
 }
 
 $TAG = Get-ImageTag
+Write-Host "The TAG is: $TAG"
 
 function Deps {
 	if (-not (Test-Path -LiteralPath "vendor/modules.txt")) {
@@ -109,7 +110,6 @@ function Get-ImageName {
 function Image {
     Deps
     Build
-    Write-Host "Using image tag: $TAG"
     $imageName = Get-ImageName
     Invoke-Checked "docker" @("build", "-f", "dockerfile", "--build-arg", "NAME=$BIN_NAME", "-t", $imageName, $BUILD_DIR)
     Write-Host "Built image: $imageName"
@@ -118,7 +118,7 @@ function Image {
 function Deploy {
     Image
     if (-not $env:DOCKER_USERNAME -or -not $env:DOCKER_PASSWORD) {
-        throw "Set DOCKER_USERNAME and DOCKER_PASSWORD before deploying."
+        throw "Set DOCKER_USERNAME and DOCKER_PASSWORD before deploying. DOCKER_PASSWORD must be a GitHub classic personal access token with write:packages access to the Smee container package."
     }
     $env:DOCKER_PASSWORD | docker login $DOCKER_URL --username $env:DOCKER_USERNAME --password-stdin
     if ($LASTEXITCODE -ne 0) { throw "Docker login failed." }

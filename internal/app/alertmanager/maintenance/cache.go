@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
 	"go.uber.org/zap"
@@ -21,7 +22,8 @@ func (c *Cache) Sync(ctx context.Context) error {
 	c.roomsMu.Lock()
 	defer c.roomsMu.Unlock()
 
-	c.Log.Debug("Starting maintenance cache sync")
+	started := time.Now()
+	c.Log.Info("Starting maintenance cache sync")
 	c.rooms = make(map[string]smee.MaintenanceInfo)
 
 	if c.MaintenanceStore != nil {
@@ -35,7 +37,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Debug("Finished maintenance cache sync", zap.Int("roomsInMaintenance", len(c.rooms)))
+	c.Log.Info("Finished maintenance cache sync", zap.Int("roomsInMaintenance", len(c.rooms)), zap.Duration("elapsed", time.Since(started)))
 	return nil
 }
 
