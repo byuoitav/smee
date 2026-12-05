@@ -70,6 +70,7 @@ func (m *Manager) runAlertActions(ctx context.Context) error {
 			case "close":
 				m.closeAlert(ctx, action.alert, action.events)
 			default:
+				m.Log.Warn("discarding unknown alert action", zap.String("action", action.action), zap.String("roomID", action.alert.Device.Room.ID), zap.String("deviceID", action.alert.Device.ID), zap.String("type", action.alert.Type))
 			}
 		case <-ctx.Done():
 			return ctx.Err()

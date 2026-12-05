@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
+	"go.uber.org/zap"
 )
 
 func (m *Manager) manageStateAlerts(ctx context.Context) error {
@@ -30,7 +31,10 @@ func (m *Manager) manageStateAlerts(ctx context.Context) error {
 			// figure out which devices should be alerting
 			res, err := m.DeviceStateStore.RunAlertQueries(ctx)
 			if err != nil {
-				// TODO log
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				m.Log.Error("unable to run state alert queries", zap.Error(err))
 				continue
 			}
 
@@ -38,9 +42,13 @@ func (m *Manager) manageStateAlerts(ctx context.Context) error {
 				// get current open alerts for this query
 				alerts, err := m.IssueStore.ActiveAlertsByType(ctx, typ)
 				if err != nil {
-					// TODO log
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					m.Log.Error("unable to load active alerts for state query", zap.String("type", typ), zap.Error(err))
 					continue
 				}
+				m.Log.Debug("Reconciling state alerts", zap.String("type", typ), zap.Int("matchingDeviceCount", len(devices)), zap.Int("activeAlertCount", len(alerts)))
 
 				// build a map of the devices that _should_ have an alert
 				shouldAlert := make(map[smee.Device]bool, len(devices))

@@ -27,10 +27,15 @@ import (
 )
 
 func (d *Deps) build() {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Issue cache synchronization loads active issues and their related rows
+	// before the service starts. Allow larger installations enough time to do
+	// this instead of exiting during startup with a short dependency timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	d.buildLog()
+	started := time.Now()
+	d.log.Info("Initializing Smee dependencies")
 	d.buildWSO2()
 	d.buildOPA()
 	d.buildIncidentMaintenanceStore(ctx)
@@ -50,6 +55,7 @@ func (d *Deps) build() {
 	d.buildCouchManager()
 
 	d.buildHTTPServer(ctx)
+	d.log.Info("Smee dependencies initialized", zap.Duration("elapsed", time.Since(started)))
 }
 
 func (d *Deps) cleanup() {
@@ -58,9 +64,11 @@ func (d *Deps) cleanup() {
 }
 
 func (d *Deps) buildIncidentMaintenanceStore(ctx context.Context) {
+	started := time.Now()
+	d.log.Info("Connecting to PostgreSQL")
 	store, err := postgres.New(ctx, d.PostgresURL)
 	if err != nil {
-		d.log.Fatal("unable to build postgres store", zap.Error(err))
+		d.log.Fatal("unable to build postgres store", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
 	}
 
 	store.Log = d.log.Named("postgres")
@@ -68,6 +76,7 @@ func (d *Deps) buildIncidentMaintenanceStore(ctx context.Context) {
 	d.postgres = store
 	d.issueStore = store
 	d.maintenanceStore = store
+	d.log.Info("Connected to PostgreSQL", zap.Duration("elapsed", time.Since(started)))
 }
 
 func (d *Deps) buildIssueTypeStore(ctx context.Context) {
@@ -75,6 +84,7 @@ func (d *Deps) buildIssueTypeStore(ctx context.Context) {
 }
 
 func (d *Deps) buildIssueCache(ctx context.Context) {
+	started := time.Now()
 	cache := &issuecache.Cache{
 		Log:           d.log.Named("issue-cache"),
 		IncidentStore: d.incidentStore,
@@ -82,20 +92,21 @@ func (d *Deps) buildIssueCache(ctx context.Context) {
 	}
 
 	if err := cache.Sync(ctx); err != nil {
-		d.log.Fatal("unable to sync issue cache", zap.Error(err))
+		d.log.Fatal("unable to sync issue cache", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
 	}
 
 	d.issueStore = cache
 }
 
 func (d *Deps) buildMaintenanceCache(ctx context.Context) {
+	started := time.Now()
 	cache := &maintenance.Cache{
 		Log:              d.log.Named("maintenance-cache"),
 		MaintenanceStore: d.maintenanceStore,
 	}
 
 	if err := cache.Sync(ctx); err != nil {
-		d.log.Fatal("unable to sync maintenance cache", zap.Error(err))
+		d.log.Fatal("unable to sync maintenance cache", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
 	}
 
 	d.maintenanceStore = cache
@@ -119,6 +130,7 @@ func (d *Deps) buildEventStreamer() {
 	}
 
 	d.eventStreamer = &streamwrapper.StreamWrapper{
+		Log: d.log.Named("event-stream"),
 		EventStreamer: &messenger.Messenger{
 			HubURL: d.HubURL,
 		},
@@ -126,12 +138,16 @@ func (d *Deps) buildEventStreamer() {
 }
 
 func (d *Deps) buildDeviceStateStore(ctx context.Context) {
+	started := time.Now()
+	d.log.Info("Connecting to Redis state store")
 	store, err := redis.New(ctx, d.RedisURL)
 	if err != nil {
-		d.log.Fatal("unable to build redis store", zap.Error(err))
+		d.log.Fatal("unable to build redis store", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
 	}
 
+	store.Log = d.log.Named("redis-state")
 	d.deviceStateStore = store
+	d.log.Info("Connected to Redis state store", zap.Duration("elapsed", time.Since(started)))
 }
 
 func (d *Deps) buildAlertManager() {

@@ -30,6 +30,7 @@ func New(ctx context.Context, redisURL string) (*StateStore, error) {
 	}
 
 	return &StateStore{
+		Log:            zap.NewNop(),
 		rdb:            rdb,
 		queries:        defaultQueries(),
 		queryBatchSize: 128,
@@ -39,6 +40,7 @@ func New(ctx context.Context, redisURL string) (*StateStore, error) {
 func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Device, error) {
 	res := make(map[string][]smee.Device)
 	runQueries := func(keys []string) error {
+		s.Log.Debug("Loading Redis device state batch", zap.Int("keyCount", len(keys)))
 		vals, err := s.rdb.MGet(ctx, keys...).Result()
 		if err != nil {
 			return fmt.Errorf("unable to mget: %w", err)
@@ -50,8 +52,7 @@ func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Dev
 				// unmarshal type
 				var dev device
 				if err := json.Unmarshal([]byte(val), &dev); err != nil {
-					// TODO log error
-					s.Log.Warn("invalid device in redis", zap.String("key", key))
+					s.Log.Warn("invalid device in Redis", zap.String("key", key), zap.Error(err))
 					continue
 				}
 
@@ -66,8 +67,9 @@ func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Dev
 					}
 				}
 			default:
-				// TODO log error
-				fmt.Printf("%s (%T): %+v\n", key, val, val)
+				// SCAN and MGET are not atomic; an expiring key can disappear
+				// between them. Log that race at debug level and continue.
+				s.Log.Debug("Redis key changed or expired during alert scan", zap.String("key", key), zap.String("valueType", fmt.Sprintf("%T", val)))
 			}
 		}
 
@@ -86,6 +88,14 @@ func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Dev
 			}
 
 			keyBatch = nil
+		}
+	}
+	if err := iter.Err(); err != nil {
+		return nil, fmt.Errorf("unable to scan Redis state keys: %w", err)
+	}
+	if len(keyBatch) > 0 {
+		if err := runQueries(keyBatch); err != nil {
+			return nil, fmt.Errorf("unable to run final Redis state batch: %w", err)
 		}
 	}
 

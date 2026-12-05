@@ -106,7 +106,7 @@ func (c *Client) IncidentByNumber(ctx context.Context, number string) (Incident,
 	case 1:
 		return wrapper.Result[0], nil
 	default:
-		fmt.Printf("wrapper: %+v", wrapper)
+		c.Log.Error("multiple ServiceNow incidents matched number", zap.String("number", number), zap.Int("matchCount", len(wrapper.Result)))
 		return Incident{}, errors.New("number matches multiple incidents")
 	}
 }
