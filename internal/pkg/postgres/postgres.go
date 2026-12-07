@@ -83,6 +83,10 @@ func (c *Client) CreateAlert(ctx context.Context, smeeAlert smee.Alert) (smee.Is
 
 	c.Log.Info("Created alert", zap.String("roomID", a.CouchRoomID), zap.Int("issueID", issID), zap.Int("alertID", a.ID), zap.String("deviceID", a.CouchDeviceID), zap.String("type", a.AlertType))
 
+	if err := c.unacknowledgeIssue(ctx, tx, issID); err != nil {
+		return smee.Issue{}, fmt.Errorf("unable to unaknowledge issue: %w", err)
+	}
+
 	smeeIss, err := c.smeeIssue(ctx, tx, issID)
 	if err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to get smeeIssue: %w", err)
@@ -90,10 +94,6 @@ func (c *Client) CreateAlert(ctx context.Context, smeeAlert smee.Alert) (smee.Is
 
 	if err := tx.Commit(ctx); err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to commit transaction: %w", err)
-	}
-
-	if err := c.unacknowledgeIssue(ctx, tx, issID); err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to unaknowledge issue: %w", err)
 	}
 
 	return smeeIss, nil

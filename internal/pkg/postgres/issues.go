@@ -9,6 +9,7 @@ import (
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/jackc/pgx/v4"
+	"go.uber.org/zap"
 )
 
 type issue struct {
@@ -35,27 +36,6 @@ func (c *Client) activeIssueID(ctx context.Context, tx pgx.Tx, roomID string) (i
 	}
 
 	return id, nil
-}
-
-func (c *Client) activeIssueIDs(ctx context.Context, tx pgx.Tx) ([]int, error) {
-	var ids []int
-	var id int
-
-	_, err := tx.QueryFunc(ctx,
-		"SELECT id FROM issues WHERE end_time IS NULL",
-		[]interface{}{},
-		[]interface{}{&id},
-		func(pgx.QueryFuncRow) error {
-			tmp := id // don't know if i actually need this or not
-			ids = append(ids, tmp)
-			return nil
-		},
-	)
-	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
-	}
-
-	return ids, nil
 }
 
 func (c *Client) createIssue(ctx context.Context, tx pgx.Tx, iss issue) (issue, error) {
@@ -138,29 +118,33 @@ func (c *Client) issue(ctx context.Context, tx pgx.Tx, id int) (issue, error) {
 }
 
 func (c *Client) smeeIssue(ctx context.Context, tx pgx.Tx, id int) (smee.Issue, error) {
+	c.Log.Debug("Loading issue row", zap.Int("issueID", id))
 	iss, err := c.issue(ctx, tx, id)
 	if err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to get issue: %w", err)
+		return smee.Issue{}, fmt.Errorf("unable to get issue %d: %w", id, err)
 	}
 
+	c.Log.Debug("Loading issue alerts", zap.Int("issueID", id))
 	alerts, err := c.alerts(ctx, tx, id)
 	if err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to get alerts: %w", err)
+		return smee.Issue{}, fmt.Errorf("unable to get alerts for issue %d: %w", id, err)
 	}
 
+	c.Log.Debug("Loading issue incident mappings", zap.Int("issueID", id))
 	incs, err := c.incidentMappings(ctx, tx, id)
 	if err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to get incidents: %w", err)
+		return smee.Issue{}, fmt.Errorf("unable to get incident mappings for issue %d: %w", id, err)
 	}
 
+	c.Log.Debug("Loading issue events", zap.Int("issueID", id))
 	events, err := c.issueEvents(ctx, tx, id)
 	if err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to get events: %w", err)
+		return smee.Issue{}, fmt.Errorf("unable to get events for issue %d: %w", id, err)
 	}
 
 	smeeIss, err := buildIssue(iss, alerts, incs, events)
 	if err != nil {
-		return smee.Issue{}, fmt.Errorf("unable to build issue: %w", err)
+		return smee.Issue{}, fmt.Errorf("unable to build issue %d: %w", id, err)
 	}
 
 	return smeeIss, nil
