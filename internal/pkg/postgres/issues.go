@@ -9,7 +9,6 @@ import (
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/jackc/pgx/v4"
-	"go.uber.org/zap"
 )
 
 type issue struct {
@@ -118,25 +117,25 @@ func (c *Client) issue(ctx context.Context, tx pgx.Tx, id int) (issue, error) {
 }
 
 func (c *Client) smeeIssue(ctx context.Context, tx pgx.Tx, id int) (smee.Issue, error) {
-	c.Log.Debug("Loading issue row", zap.Int("issueID", id))
+	c.Log.Debug("Loading issue row", "issueID", id)
 	iss, err := c.issue(ctx, tx, id)
 	if err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to get issue %d: %w", id, err)
 	}
 
-	c.Log.Debug("Loading issue alerts", zap.Int("issueID", id))
+	c.Log.Debug("Loading issue alerts", "issueID", id)
 	alerts, err := c.alerts(ctx, tx, id)
 	if err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to get alerts for issue %d: %w", id, err)
 	}
 
-	c.Log.Debug("Loading issue incident mappings", zap.Int("issueID", id))
+	c.Log.Debug("Loading issue incident mappings", "issueID", id)
 	incs, err := c.incidentMappings(ctx, tx, id)
 	if err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to get incident mappings for issue %d: %w", id, err)
 	}
 
-	c.Log.Debug("Loading issue events", zap.Int("issueID", id))
+	c.Log.Debug("Loading issue events", "issueID", id)
 	events, err := c.issueEvents(ctx, tx, id)
 	if err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to get events for issue %d: %w", id, err)

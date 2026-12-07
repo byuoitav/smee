@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"go.uber.org/zap"
 )
 
 func (m *Manager) generateEventAlerts(ctx context.Context) error {
@@ -24,7 +23,7 @@ func (m *Manager) generateEventAlerts(ctx context.Context) error {
 		default:
 			event, err := stream.Next(ctx)
 			if err != nil {
-				m.Log.Error("event alert stream stopped", zap.Error(err))
+				m.Log.Error("event alert stream stopped", "err", err)
 				return fmt.Errorf("unable to get next event: %w", err)
 			}
 
@@ -90,13 +89,13 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 		default:
 			event, err := stream.Next(ctx)
 			if err != nil {
-				m.Log.Error("event close stream stopped", zap.Error(err))
+				m.Log.Error("event close stream stopped", "err", err)
 				return fmt.Errorf("unable to get next event: %w", err)
 			}
 
 			alerts, err := m.IssueStore.ActiveAlerts(ctx)
 			if err != nil {
-				m.Log.Error("unable to load active alerts while processing event", zap.String("roomID", event.RoomID), zap.String("deviceID", event.DeviceID), zap.String("key", event.Key), zap.Error(err))
+				m.Log.Error("unable to load active alerts while processing event", "roomID", event.RoomID, "deviceID", event.DeviceID, "key", event.Key, "err", err)
 				return fmt.Errorf("unable to get active alerts: %w", err)
 			}
 
@@ -106,7 +105,7 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 				if !ok {
 					if _, reported := reportedWithoutCloseConfig[alert.Type]; !reported {
 						reportedWithoutCloseConfig[alert.Type] = struct{}{}
-						m.Log.Debug("Active alert type has no event close rule; skipping event-based close", zap.String("type", alert.Type))
+						m.Log.Debug("Active alert type has no event close rule; skipping event-based close", "type", alert.Type)
 					}
 					continue
 				}
@@ -127,7 +126,7 @@ func (m *Manager) closeEventAlerts(ctx context.Context) error {
 					continue
 				}
 
-				m.Log.Debug("Closing issue because of event", zap.Any("event", event))
+				m.Log.Debug("Closing issue because of event", "event", event)
 
 				// close the alert
 				m.queue <- alertAction{

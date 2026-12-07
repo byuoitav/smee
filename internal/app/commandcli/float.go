@@ -7,7 +7,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -50,7 +49,7 @@ func (c *Client) Float(ctx *gin.Context) {
 	// call float on cli
 	stream, err := c.cli.Float(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn(fmt.Sprintf("unable to float device/room: %s", id), zap.Error(err))
+		c.log.Warn(fmt.Sprintf("unable to float device/room: %s", id), "err", err)
 		ctx.JSON(http.StatusInternalServerError, "unable to float")
 		return
 	}
@@ -63,7 +62,7 @@ func (c *Client) Float(ctx *gin.Context) {
 		if err == io.EOF {
 			break
 		} else if err != nil {
-			c.log.Warn("error receiving on the stream", zap.Error(err))
+			c.log.Warn("error receiving on the stream", "err", err)
 			ctx.JSON(http.StatusInternalServerError, "error occurred while floating")
 			return
 		}

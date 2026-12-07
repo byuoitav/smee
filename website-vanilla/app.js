@@ -30,8 +30,12 @@
     return Boolean(item?.maintenanceStart && item?.maintenanceEnd && now >= new Date(item.maintenanceStart).getTime() && now <= new Date(item.maintenanceEnd).getTime());
   };
   const activeAlerts = issue => Object.values(issue?.alerts || {}).filter(alert => !alert.end);
+  const latestActiveAlertStart = issue => activeAlerts(issue)
+    .map(alert => toDate(alert.start))
+    .filter(date => date && !Number.isNaN(date.getTime()))
+    .reduce((latest, date) => !latest || date > latest ? date : latest, null);
   const issueAge = issue => {
-    const start = toDate(issue?.start);
+    const start = latestActiveAlertStart(issue) || toDate(issue?.start);
     if (!start) return "—";
     const seconds = Math.max(0, Math.floor((Date.now() - start.getTime()) / 1000));
     if (seconds < 60) return `${seconds}s ago`;
@@ -144,7 +148,10 @@
     let left, right;
     if (key === "room") { left = a.room?.name || a.room?.id || ""; right = b.room?.name || b.room?.id || ""; }
     else if (key === "count") { left = activeCount(a); right = activeCount(b); }
-    else { left = new Date(a.start || 0).getTime(); right = new Date(b.start || 0).getTime(); }
+    else {
+      left = (latestActiveAlertStart(a) || toDate(a.start) || new Date(0)).getTime();
+      right = (latestActiveAlertStart(b) || toDate(b.start) || new Date(0)).getTime();
+    }
     if (left < right) return -1;
     if (left > right) return 1;
     return 0;
@@ -229,8 +236,8 @@
     state.dashboard.pages[pageKey] = page;
     const rows = filtered.slice(page * state.dashboard.pageSize, (page + 1) * state.dashboard.pageSize);
     const cols = unacknowledged
-      ? `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Age${sortIndicator("age")}</th><th class="actions-column">Acknowledge</th>`
-      : `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Age${sortIndicator("age")}</th><th class="incident-column">Incident</th><th class="status-column">Status</th>`;
+      ? `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Latest Alert Age${sortIndicator("age")}</th><th class="actions-column">Acknowledge</th>`
+      : `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Latest Alert Age${sortIndicator("age")}</th><th class="incident-column">Incident</th><th class="status-column">Status</th>`;
     document.getElementById(containerID).innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr>${cols}</tr></thead><tbody>${tableRows(rows, unacknowledged)}</tbody></table></div>
       <div class="pager"><label>Rows per page <select data-page-size><option ${state.dashboard.pageSize === 16 ? "selected" : ""}>16</option><option ${state.dashboard.pageSize === 32 ? "selected" : ""}>32</option><option ${state.dashboard.pageSize === 64 ? "selected" : ""}>64</option></select></label>
       <span>${filtered.length ? `${page * state.dashboard.pageSize + 1}–${Math.min((page + 1) * state.dashboard.pageSize, filtered.length)} of ${filtered.length}` : "0 of 0"}</span>

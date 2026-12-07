@@ -7,7 +7,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -49,7 +48,7 @@ func (c *Client) Swab(ctx *gin.Context) {
 
 	stream, err := c.cli.Swab(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn(fmt.Sprintf("unable to swab device/room: %s", id), zap.Error(err))
+		c.log.Warn(fmt.Sprintf("unable to swab device/room: %s", id), "err", err)
 		ctx.JSON(http.StatusInternalServerError, fmt.Sprintf("unable to swab: %s", id))
 		return
 	}
@@ -62,7 +61,7 @@ func (c *Client) Swab(ctx *gin.Context) {
 		if err == io.EOF {
 			break
 		} else if err != nil {
-			c.log.Warn("error receiving on the stream", zap.Error(err))
+			c.log.Warn("error receiving on the stream", "err", err)
 			ctx.JSON(http.StatusInternalServerError, fmt.Sprintf("failed to swab: %s", id))
 			return
 		}

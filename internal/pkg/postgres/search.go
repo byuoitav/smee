@@ -9,7 +9,6 @@ import (
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/jackc/pgx/v4"
-	"go.uber.org/zap"
 )
 
 func (c *Client) ActiveIssue(ctx context.Context, roomID string) (smee.Issue, error) {
@@ -72,12 +71,12 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to get active issues: %w", err)
 	}
-	c.Log.Debug("Loaded active issue rows", zap.Int("issueCount", len(issues)), zap.Duration("elapsed", time.Since(started)))
+	c.Log.Debug("Loaded active issue rows", "issueCount", len(issues), "elapsed", time.Since(started))
 	if len(issues) == 0 {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("unable to commit active issues transaction: %w", err)
 		}
-		c.Log.Debug("Loaded active issues", zap.Int("issueCount", 0), zap.Duration("elapsed", time.Since(started)))
+		c.Log.Debug("Loaded active issues", "issueCount", 0, "elapsed", time.Since(started))
 		return nil, nil
 	}
 
@@ -93,7 +92,7 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to load alerts for active issues: %w", err)
 	}
-	c.Log.Debug("Loaded alerts for active issues", zap.Int("alertCount", len(alerts)), zap.Duration("elapsed", time.Since(stageStarted)))
+	c.Log.Debug("Loaded alerts for active issues", "alertCount", len(alerts), "elapsed", time.Since(stageStarted))
 	alertByIssue := make(map[int][]alert, len(issues))
 	for _, item := range alerts {
 		alertByIssue[item.IssueID] = append(alertByIssue[item.IssueID], item)
@@ -104,7 +103,7 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to load incident mappings for active issues: %w", err)
 	}
-	c.Log.Debug("Loaded incident mappings for active issues", zap.Int("incidentCount", len(incs)), zap.Duration("elapsed", time.Since(stageStarted)))
+	c.Log.Debug("Loaded incident mappings for active issues", "incidentCount", len(incs), "elapsed", time.Since(stageStarted))
 	incidentsByIssue := make(map[int][]incidentMapping, len(issues))
 	for _, item := range incs {
 		incidentsByIssue[item.IssueID] = append(incidentsByIssue[item.IssueID], item)
@@ -115,7 +114,7 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to load events for active issues: %w", err)
 	}
-	c.Log.Debug("Loaded events for active issues", zap.Int("eventCount", len(events)), zap.Duration("elapsed", time.Since(stageStarted)))
+	c.Log.Debug("Loaded events for active issues", "eventCount", len(events), "elapsed", time.Since(stageStarted))
 	eventsByIssue := make(map[int][]issueEvent, len(issues))
 	for _, item := range events {
 		eventsByIssue[item.IssueID] = append(eventsByIssue[item.IssueID], item)
@@ -135,7 +134,7 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 		return nil, fmt.Errorf("unable to commit active issues transaction: %w", err)
 	}
 
-	c.Log.Debug("Loaded active issues", zap.Int("issueCount", len(smeeIssues)), zap.Int("alertCount", len(alerts)), zap.Int("incidentCount", len(incs)), zap.Int("eventCount", len(events)), zap.Duration("elapsed", time.Since(started)))
+	c.Log.Debug("Loaded active issues", "issueCount", len(smeeIssues), "alertCount", len(alerts), "incidentCount", len(incs), "eventCount", len(events), "elapsed", time.Since(started))
 
 	return smeeIssues, nil
 }

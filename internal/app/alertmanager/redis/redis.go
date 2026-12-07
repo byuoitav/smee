@@ -4,14 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/go-redis/redis/v8"
-	"go.uber.org/zap"
 )
 
 type StateStore struct {
-	Log *zap.Logger
+	Log *slog.Logger
 
 	rdb            *redis.Client
 	queries        map[string]query
@@ -30,7 +30,7 @@ func New(ctx context.Context, redisURL string) (*StateStore, error) {
 	}
 
 	return &StateStore{
-		Log:            zap.NewNop(),
+		Log:            slog.Default(),
 		rdb:            rdb,
 		queries:        defaultQueries(),
 		queryBatchSize: 128,
@@ -40,7 +40,7 @@ func New(ctx context.Context, redisURL string) (*StateStore, error) {
 func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Device, error) {
 	res := make(map[string][]smee.Device)
 	runQueries := func(keys []string) error {
-		s.Log.Debug("Loading Redis device state batch", zap.Int("keyCount", len(keys)))
+		s.Log.Debug("Loading Redis device state batch", "keyCount", len(keys))
 		vals, err := s.rdb.MGet(ctx, keys...).Result()
 		if err != nil {
 			return fmt.Errorf("unable to mget: %w", err)
@@ -52,7 +52,7 @@ func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Dev
 				// unmarshal type
 				var dev device
 				if err := json.Unmarshal([]byte(val), &dev); err != nil {
-					s.Log.Warn("invalid device in Redis", zap.String("key", key), zap.Error(err))
+					s.Log.Warn("invalid device in Redis", "key", key, "err", err)
 					continue
 				}
 
@@ -69,7 +69,7 @@ func (s *StateStore) RunAlertQueries(ctx context.Context) (map[string][]smee.Dev
 			default:
 				// SCAN and MGET are not atomic; an expiring key can disappear
 				// between them. Log that race at debug level and continue.
-				s.Log.Debug("Redis key changed or expired during alert scan", zap.String("key", key), zap.String("valueType", fmt.Sprintf("%T", val)))
+				s.Log.Debug("Redis key changed or expired during alert scan", "key", key, "valueType", fmt.Sprintf("%T", val))
 			}
 		}
 

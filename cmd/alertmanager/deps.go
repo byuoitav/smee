@@ -5,7 +5,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/byuoitav/auth/wso2"
@@ -22,8 +25,6 @@ import (
 	"github.com/byuoitav/smee/internal/pkg/streamwrapper"
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/byuoitav/smee/opa"
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
 )
 
 func (d *Deps) build() {
@@ -55,11 +56,10 @@ func (d *Deps) build() {
 	d.buildCouchManager()
 
 	d.buildHTTPServer(ctx)
-	d.log.Info("Smee dependencies initialized", zap.Duration("elapsed", time.Since(started)))
+	d.log.Info("Smee dependencies initialized", "elapsed", time.Since(started))
 }
 
 func (d *Deps) cleanup() {
-	d.log.Sync()       // nolint:errcheck
 	d.postgres.Close() // nolint:errcheck
 }
 
@@ -68,15 +68,15 @@ func (d *Deps) buildIncidentMaintenanceStore(ctx context.Context) {
 	d.log.Info("Connecting to PostgreSQL")
 	store, err := postgres.New(ctx, d.PostgresURL)
 	if err != nil {
-		d.log.Fatal("unable to build postgres store", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
+		fatal(d.log, "unable to build postgres store", "elapsed", time.Since(started), "err", err)
 	}
 
-	store.Log = d.log.Named("postgres")
+	store.Log = d.log.With("logger", "postgres")
 
 	d.postgres = store
 	d.issueStore = store
 	d.maintenanceStore = store
-	d.log.Info("Connected to PostgreSQL", zap.Duration("elapsed", time.Since(started)))
+	d.log.Info("Connected to PostgreSQL", "elapsed", time.Since(started))
 }
 
 func (d *Deps) buildIssueTypeStore(ctx context.Context) {
@@ -86,13 +86,13 @@ func (d *Deps) buildIssueTypeStore(ctx context.Context) {
 func (d *Deps) buildIssueCache(ctx context.Context) {
 	started := time.Now()
 	cache := &issuecache.Cache{
-		Log:           d.log.Named("issue-cache"),
+		Log:           d.log.With("logger", "issue-cache"),
 		IncidentStore: d.incidentStore,
 		IssueStore:    d.issueStore,
 	}
 
 	if err := cache.Sync(ctx); err != nil {
-		d.log.Fatal("unable to sync issue cache", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
+		fatal(d.log, "unable to sync issue cache", "elapsed", time.Since(started), "err", err)
 	}
 
 	d.issueStore = cache
@@ -101,12 +101,12 @@ func (d *Deps) buildIssueCache(ctx context.Context) {
 func (d *Deps) buildMaintenanceCache(ctx context.Context) {
 	started := time.Now()
 	cache := &maintenance.Cache{
-		Log:              d.log.Named("maintenance-cache"),
+		Log:              d.log.With("logger", "maintenance-cache"),
 		MaintenanceStore: d.maintenanceStore,
 	}
 
 	if err := cache.Sync(ctx); err != nil {
-		d.log.Fatal("unable to sync maintenance cache", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
+		fatal(d.log, "unable to sync maintenance cache", "elapsed", time.Since(started), "err", err)
 	}
 
 	d.maintenanceStore = cache
@@ -116,7 +116,7 @@ func (d *Deps) buildIncidentStore() {
 	d.incidentStore = &incidents.Store{
 		Client: &servicenow.Client{
 			Client: d.wso2,
-			Log:    d.log.Named("incidents"),
+			Log:    d.log.With("logger", "incidents"),
 		},
 		AssignmentGroup: "OIT-AV Support",
 		Service:         "TEC Room",
@@ -126,11 +126,11 @@ func (d *Deps) buildIncidentStore() {
 
 func (d *Deps) buildEventStreamer() {
 	if d.HubURL == "" {
-		d.log.Fatal("invalid hub url")
+		fatal(d.log, "invalid hub url")
 	}
 
 	d.eventStreamer = &streamwrapper.StreamWrapper{
-		Log: d.log.Named("event-stream"),
+		Log: d.log.With("logger", "event-stream"),
 		EventStreamer: &messenger.Messenger{
 			HubURL: d.HubURL,
 		},
@@ -142,12 +142,12 @@ func (d *Deps) buildDeviceStateStore(ctx context.Context) {
 	d.log.Info("Connecting to Redis state store")
 	store, err := redis.New(ctx, d.RedisURL)
 	if err != nil {
-		d.log.Fatal("unable to build redis store", zap.Duration("elapsed", time.Since(started)), zap.Error(err))
+		fatal(d.log, "unable to build redis store", "elapsed", time.Since(started), "err", err)
 	}
 
-	store.Log = d.log.Named("redis-state")
+	store.Log = d.log.With("logger", "redis-state")
 	d.deviceStateStore = store
-	d.log.Info("Connected to Redis state store", zap.Duration("elapsed", time.Since(started)))
+	d.log.Info("Connected to Redis state store", "elapsed", time.Since(started))
 }
 
 func (d *Deps) buildAlertManager() {
@@ -365,7 +365,7 @@ func (d *Deps) buildAlertManager() {
 				},
 			},
 		},
-		Log: d.log.Named("alert-manager"),
+		Log: d.log.With("logger", "alert-manager"),
 	}
 }
 
@@ -373,7 +373,7 @@ func (d *Deps) buildCommandClient(ctx context.Context) {
 	var err error
 	d.commandClient, err = commandcli.NewClient(ctx, d.CommandServerAddress, d.CommandToken, d.log)
 	if err != nil {
-		d.log.Warn("failed to build command client", zap.Error(err))
+		d.log.Warn("failed to build command client", "err", err)
 	}
 }
 
@@ -381,7 +381,7 @@ func (d *Deps) buildCouchManager() {
 	var err error
 	d.couchManager, err = couch.New(d.CouchURL, d.CouchUsername, d.CouchPassword)
 	if err != nil {
-		d.log.Warn("failed to build couch db manager", zap.Error(err))
+		d.log.Warn("failed to build couch db manager", "err", err)
 	}
 }
 
@@ -398,39 +398,23 @@ func (d *Deps) buildOPA() {
 }
 
 func (d *Deps) buildLog() {
-	var level zapcore.Level
-	if err := level.Set(d.LogLevel); err != nil {
-		panic(fmt.Sprintf("invalid log level: %s", err))
+	level := slog.LevelInfo
+	switch strings.ToLower(strings.TrimSpace(d.LogLevel)) {
+	case "", "info":
+	case "debug":
+		level = slog.LevelDebug
+	case "warn", "warning":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	default:
+		panic(fmt.Sprintf("invalid log level %q: use debug, info, warn, or error", d.LogLevel))
 	}
 
-	config := zap.Config{
-		Level: zap.NewAtomicLevelAt(level),
-		Sampling: &zap.SamplingConfig{
-			Initial:    100,
-			Thereafter: 100,
-		},
-		Encoding: "json",
-		EncoderConfig: zapcore.EncoderConfig{
-			TimeKey:        "@",
-			LevelKey:       "level",
-			NameKey:        "logger",
-			CallerKey:      "caller",
-			MessageKey:     "msg",
-			StacktraceKey:  "trace",
-			LineEnding:     zapcore.DefaultLineEnding,
-			EncodeLevel:    zapcore.LowercaseLevelEncoder,
-			EncodeTime:     zapcore.ISO8601TimeEncoder,
-			EncodeDuration: zapcore.StringDurationEncoder,
-			EncodeCaller:   zapcore.ShortCallerEncoder,
-		},
-		OutputPaths:      []string{"stderr"},
-		ErrorOutputPaths: []string{"stderr"},
-	}
-
-	log, err := config.Build()
-	if err != nil {
-		panic(fmt.Sprintf("unable to build logger: %s", err))
-	}
-
-	d.log = log
+	d.logLevel.Set(level)
+	d.log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		AddSource: true,
+		Level:     &d.logLevel,
+	}))
+	slog.SetDefault(d.log)
 }

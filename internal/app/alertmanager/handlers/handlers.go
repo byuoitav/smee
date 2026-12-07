@@ -83,11 +83,11 @@ func (h *Handlers) ActiveIssues(c *gin.Context) {
 		// get issue for this room
 		issue, err := h.IssueStore.ActiveIssue(ctx, roomID)
 		switch {
-		case err != nil:
-			c.String(http.StatusInternalServerError, err.Error())
-			return
 		case errors.Is(err, smee.ErrRoomIssueNotFound):
 			c.Status(http.StatusNotFound)
+			return
+		case err != nil:
+			c.String(http.StatusInternalServerError, err.Error())
 			return
 		}
 

@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"log/slog"
 	"net"
+	"os"
 
 	"github.com/byuoitav/auth/wso2"
 	"github.com/byuoitav/smee/internal/app/alertmanager/handlers"
@@ -13,8 +16,6 @@ import (
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/byuoitav/smee/opa"
 	"github.com/gin-gonic/gin"
-	"github.com/spf13/pflag"
-	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -23,6 +24,7 @@ type Deps struct {
 	Port                 int
 	HubURL               string
 	LogLevel             string
+	logLevel             slog.LevelVar
 	ClientID             string
 	ClientSecret         string
 	GatewayURL           string
@@ -40,7 +42,7 @@ type Deps struct {
 	WebRoot              string
 
 	// created by functions
-	log              *zap.Logger
+	log              *slog.Logger
 	wso2             *wso2.Client
 	opa              *opa.Client
 	disableAuth      bool
@@ -63,30 +65,32 @@ type Deps struct {
 func main() {
 	var deps Deps
 
-	pflag.IntVarP(&deps.Port, "port", "P", 8080, "port to run the server on")
-	pflag.StringVarP(&deps.LogLevel, "log-level", "L", "", "level to log at. refer to https://godoc.org/go.uber.org/zap/zapcore#Level for options")
-	pflag.StringVar(&deps.HubURL, "hub-url", "", "url of the event hub")
-	pflag.StringVar(&deps.ClientID, "client-id", "", "wso2 key")
-	pflag.StringVar(&deps.ClientSecret, "client-secret", "", "wso2 secret")
-	pflag.StringVar(&deps.GatewayURL, "gateway-url", "https://api.byu.edu", "wso2 gateway address")
-	pflag.StringVar(&deps.RedirectURL, "redirect-url", "https://localhost:8080", "wso2 redirect address")
-	pflag.StringVar(&deps.OPAURL, "opa-url", "", "the URL for the OPA server to be used for authz")
-	pflag.StringVar(&deps.OPAToken, "opa-token", "", "the token to use for calls to OPA")
-	pflag.BoolVar(&deps.disableAuth, "disable-auth", false, "disables authz/n checks")
-	pflag.StringVar(&deps.RedisURL, "redis-url", "", "redis url")
-	pflag.StringVar(&deps.PostgresURL, "postgres-url", "", "postgres url")
-	pflag.BoolVar(&deps.DisableAlertManager, "disable-alert-manager", false, "Disables the Alert Management portion of smee")
-	pflag.StringVar(&deps.CommandServerAddress, "command-server", "", "url for the av-cli command server")
-	pflag.StringVar(&deps.CommandToken, "command-token", "", "the token to use for calls to the av-cli command server")
-	pflag.StringVar(&deps.CouchURL, "couch-address", "", "")
-	pflag.StringVar(&deps.CouchUsername, "couch-username", "", "")
-	pflag.StringVar(&deps.CouchPassword, "couch-password", "", "")
-	pflag.StringVar(&deps.WebRoot, "web-root", "/website", "The location on the filesystem of the root of the website files")
-	pflag.Parse()
+	flag.IntVar(&deps.Port, "port", 8080, "port to run the server on")
+	flag.IntVar(&deps.Port, "P", 8080, "port to run the server on")
+	flag.StringVar(&deps.LogLevel, "log-level", "", "log level: debug, info, warn, or error (default info)")
+	flag.StringVar(&deps.LogLevel, "L", "", "log level: debug, info, warn, or error (default info)")
+	flag.StringVar(&deps.HubURL, "hub-url", "", "url of the event hub")
+	flag.StringVar(&deps.ClientID, "client-id", "", "wso2 key")
+	flag.StringVar(&deps.ClientSecret, "client-secret", "", "wso2 secret")
+	flag.StringVar(&deps.GatewayURL, "gateway-url", "https://api.byu.edu", "wso2 gateway address")
+	flag.StringVar(&deps.RedirectURL, "redirect-url", "https://localhost:8080", "wso2 redirect address")
+	flag.StringVar(&deps.OPAURL, "opa-url", "", "the URL for the OPA server to be used for authz")
+	flag.StringVar(&deps.OPAToken, "opa-token", "", "the token to use for calls to OPA")
+	flag.BoolVar(&deps.disableAuth, "disable-auth", false, "disables authz/n checks")
+	flag.StringVar(&deps.RedisURL, "redis-url", "", "redis url")
+	flag.StringVar(&deps.PostgresURL, "postgres-url", "", "postgres url")
+	flag.BoolVar(&deps.DisableAlertManager, "disable-alert-manager", false, "Disables the Alert Management portion of smee")
+	flag.StringVar(&deps.CommandServerAddress, "command-server", "", "url for the av-cli command server")
+	flag.StringVar(&deps.CommandToken, "command-token", "", "the token to use for calls to the av-cli command server")
+	flag.StringVar(&deps.CouchURL, "couch-address", "", "")
+	flag.StringVar(&deps.CouchUsername, "couch-username", "", "")
+	flag.StringVar(&deps.CouchPassword, "couch-password", "", "")
+	flag.StringVar(&deps.WebRoot, "web-root", "/website", "The location on the filesystem of the root of the website files")
+	flag.Parse()
 
 	deps.build()
 	defer deps.cleanup()
-	deps.log.Info("Starting Smee service", zap.Int("port", deps.Port), zap.Bool("alertManagerEnabled", !deps.DisableAlertManager))
+	deps.log.Info("Starting Smee service", "port", deps.Port, "alertManagerEnabled", !deps.DisableAlertManager)
 
 	g, ctx := errgroup.WithContext(context.Background())
 
@@ -119,6 +123,11 @@ func main() {
 	})
 
 	if err := g.Wait(); err != nil {
-		deps.log.Fatal("service stopped", zap.Error(err))
+		fatal(deps.log, "service stopped", "err", err)
 	}
+}
+
+func fatal(log *slog.Logger, message string, args ...any) {
+	log.Error(message, args...)
+	os.Exit(1)
 }

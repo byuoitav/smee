@@ -5,17 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/ioutil"
+	"log/slog"
 	"net/http"
 
 	"github.com/byuoitav/auth/middleware"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type Client struct {
 	URL   string
 	Token string
-	Log   *zap.Logger
+	Log   *slog.Logger
 }
 
 type opaResponse struct {

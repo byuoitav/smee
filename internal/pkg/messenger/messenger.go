@@ -7,7 +7,6 @@ import (
 
 	"github.com/byuoitav/central-event-system/hub/base"
 	"github.com/byuoitav/central-event-system/messenger"
-	"github.com/byuoitav/common/v2/events"
 	"github.com/byuoitav/smee/internal/smee"
 )
 
@@ -34,19 +33,20 @@ func (m *Messenger) Stream(ctx context.Context) (smee.EventStream, error) {
 }
 
 func (s *stream) Next(ctx context.Context) (smee.Event, error) {
-	event := make(chan events.Event)
+	event := make(chan smee.Event, 1)
 	go func() {
-		event <- s.m.ReceiveEvent()
+		incoming := s.m.ReceiveEvent()
+		event <- smee.Event{
+			RoomID:   incoming.TargetDevice.RoomID,
+			DeviceID: incoming.TargetDevice.DeviceID,
+			Key:      incoming.Key,
+			Value:    incoming.Value,
+		}
 	}()
 
 	select {
 	case event := <-event:
-		return smee.Event{
-			RoomID:   event.TargetDevice.RoomID,
-			DeviceID: event.TargetDevice.DeviceID,
-			Key:      event.Key,
-			Value:    event.Value,
-		}, nil
+		return event, nil
 	case <-s.done:
 		return smee.Event{}, errors.New("stream closed")
 	case <-ctx.Done():

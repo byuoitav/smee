@@ -5,7 +5,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -48,7 +47,7 @@ func (c *Client) DuplicateDatabase(ctx *gin.Context) {
 	var results response
 	_, err = c.cli.CopyRoom(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn("unable to duplicate room", zap.Error(err))
+		c.log.Warn("unable to duplicate room", "err", err)
 		ctx.JSON(http.StatusInternalServerError, "unable to duplicate room")
 		return
 	}

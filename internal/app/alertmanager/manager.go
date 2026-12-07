@@ -3,10 +3,10 @@ package alertmanager
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -18,7 +18,7 @@ type Manager struct {
 	EventStreamer    smee.EventStreamer
 	DeviceStateStore smee.DeviceStateStore
 	AlertConfigs     map[string]smee.AlertConfig
-	Log              *zap.Logger
+	Log              *slog.Logger
 
 	queue chan alertAction
 }
@@ -70,7 +70,7 @@ func (m *Manager) runAlertActions(ctx context.Context) error {
 			case "close":
 				m.closeAlert(ctx, action.alert, action.events)
 			default:
-				m.Log.Warn("discarding unknown alert action", zap.String("action", action.action), zap.String("roomID", action.alert.Device.Room.ID), zap.String("deviceID", action.alert.Device.ID), zap.String("type", action.alert.Type))
+				m.Log.Warn("discarding unknown alert action", "action", action.action, "roomID", action.alert.Device.Room.ID, "deviceID", action.alert.Device.ID, "type", action.alert.Type)
 			}
 		case <-ctx.Done():
 			return ctx.Err()
@@ -86,7 +86,7 @@ func (m *Manager) createAlert(ctx context.Context, alert smee.Alert, events []sm
 	exists, err := m.IssueStore.ActiveAlertExists(ctx, alert.Device.Room.ID, alert.Device.ID, alert.Type)
 	switch {
 	case err != nil:
-		m.Log.Error("unable to check if active alert exists", zap.Error(err), zap.String("roomID", alert.Device.Room.ID), zap.String("deviceID", alert.Device.ID), zap.String("type", alert.Type))
+		m.Log.Error("unable to check if active alert exists", "err", err, "roomID", alert.Device.Room.ID, "deviceID", alert.Device.ID, "type", alert.Type)
 		return
 	case exists:
 		// don't need to do anything, this alert already exists
@@ -96,12 +96,12 @@ func (m *Manager) createAlert(ctx context.Context, alert smee.Alert, events []sm
 
 	issue, err := m.IssueStore.CreateAlert(ctx, alert)
 	if err != nil {
-		m.Log.Error("unable to create alert", zap.Error(err), zap.String("roomID", alert.Device.Room.ID), zap.String("deviceID", alert.Device.ID), zap.String("type", alert.Type))
+		m.Log.Error("unable to create alert", "err", err, "roomID", alert.Device.Room.ID, "deviceID", alert.Device.ID, "type", alert.Type)
 		return
 	}
 
 	if err := m.IssueStore.AddIssueEvents(ctx, issue.ID, events...); err != nil {
-		m.Log.Error("unable to add issue events", zap.Error(err), zap.String("issueID", issue.ID), zap.String("roomID", issue.Room.ID))
+		m.Log.Error("unable to add issue events", "err", err, "issueID", issue.ID, "roomID", issue.Room.ID)
 		return
 	}
 }
@@ -112,12 +112,12 @@ func (m *Manager) closeAlert(ctx context.Context, alert smee.Alert, events []sme
 
 	issue, err := m.IssueStore.CloseAlert(ctx, alert.IssueID, alert.ID)
 	if err != nil {
-		m.Log.Error("unable to close alert", zap.Error(err), zap.String("issueID", alert.IssueID), zap.String("alertID", alert.ID))
+		m.Log.Error("unable to close alert", "err", err, "issueID", alert.IssueID, "alertID", alert.ID)
 		return
 	}
 
 	if err := m.IssueStore.AddIssueEvents(ctx, issue.ID, events...); err != nil {
-		m.Log.Error("unable to add issue events", zap.Error(err), zap.String("issueID", alert.IssueID), zap.String("alertID", alert.ID))
+		m.Log.Error("unable to add issue events", "err", err, "issueID", alert.IssueID, "alertID", alert.ID)
 		return
 	}
 }

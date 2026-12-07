@@ -6,7 +6,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -48,7 +47,7 @@ func (c *Client) RemoveDevice(ctx *gin.Context) {
 	var results response
 	_, err = c.cli.RemoveDeviceFromMonitoring(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn(fmt.Sprintf("unable to remove device: %s from monitoring", id), zap.Error(err))
+		c.log.Warn(fmt.Sprintf("unable to remove device: %s from monitoring", id), "err", err)
 		ctx.JSON(http.StatusInternalServerError, fmt.Sprintf("unable to remove device: %s from monitoring", id))
 		return
 	}

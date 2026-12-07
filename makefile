@@ -33,8 +33,8 @@ lint: deps
 	@golangci-lint run --tests=false
 
 deps:
-	@test -f vendor/modules.txt || (echo Missing checked-in Go dependencies under vendor/ && exit 1)
-	@echo Using checked-in Go dependencies from vendor/.
+	@echo Downloading Go module dependencies from go.mod...
+	@go mod download
 
 generate-proto:
 	@echo Generating protobuf files...

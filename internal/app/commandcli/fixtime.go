@@ -7,7 +7,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -48,7 +47,7 @@ func (c *Client) FixTime(ctx *gin.Context) {
 
 	stream, err := c.cli.FixTime(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn(fmt.Sprintf("unable to fix time for room/device: %s", id), zap.Error(err))
+		c.log.Warn(fmt.Sprintf("unable to fix time for room/device: %s", id), "err", err)
 		ctx.JSON(http.StatusInternalServerError, "unable to fix time")
 		return
 	}
@@ -60,7 +59,7 @@ func (c *Client) FixTime(ctx *gin.Context) {
 		if err == io.EOF {
 			break
 		} else if err != nil {
-			c.log.Warn("unable to recv from stream while syncing time", zap.Error(err))
+			c.log.Warn("unable to recv from stream while syncing time", "err", err)
 			ctx.JSON(http.StatusInternalServerError, "error occurred while syncing time")
 			return
 		}

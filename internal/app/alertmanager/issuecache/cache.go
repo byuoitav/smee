@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/segmentio/ksuid"
-	"go.uber.org/zap"
 )
 
 // TODO some timer to sync the cache with the issue store, or a way to force it (handler?)
@@ -18,7 +18,7 @@ import (
 type Cache struct {
 	smee.IssueStore
 	IncidentStore smee.IncidentStore
-	Log           *zap.Logger
+	Log           *slog.Logger
 
 	// issues is a map of issueID to the currently active issue for that room
 	issues map[string]smee.Issue
@@ -45,7 +45,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Info("Finished issue cache sync", zap.Int("issueCount", len(c.issues)), zap.Duration("elapsed", time.Since(started)))
+	c.Log.Info("Finished issue cache sync", "issueCount", len(c.issues), "elapsed", time.Since(started))
 	return nil
 }
 
@@ -85,10 +85,10 @@ func (c *Cache) CreateAlert(ctx context.Context, alert smee.Alert) (smee.Issue, 
 			Incidents: make(map[string]smee.Incident),
 		}
 
-		c.Log.Info("Creating issue", zap.String("roomID", issue.Room.ID), zap.String("issueID", issue.ID))
+		c.Log.Info("Creating issue", "roomID", issue.Room.ID, "issueID", issue.ID)
 	}
 
-	c.Log.Info("Creating alert", zap.String("roomID", alert.Device.Room.ID), zap.String("issueID", issue.ID), zap.String("alertID", alert.ID), zap.String("deviceID", alert.Device.ID), zap.String("type", alert.Type))
+	c.Log.Info("Creating alert", "roomID", alert.Device.Room.ID, "issueID", issue.ID, "alertID", alert.ID, "deviceID", alert.Device.ID, "type", alert.Type)
 
 	alert.IssueID = issue.ID
 	issue.Alerts[alert.ID] = alert
@@ -206,7 +206,7 @@ func (c *Cache) CloseAlertsForIssue(ctx context.Context, issueID string) (smee.I
 	if hasActiveAlerts(issue) {
 		c.issues[issue.ID] = issue
 	} else {
-		c.Log.Info("Closing issue", zap.String("roomID", issue.Room.ID), zap.String("issueID", issueID))
+		c.Log.Info("Closing issue", "roomID", issue.Room.ID, "issueID", issueID)
 
 		issue.End = time.Now()
 		delete(c.issues, issue.ID)
@@ -245,7 +245,7 @@ func (c *Cache) CloseAlert(ctx context.Context, issueID, alertID string) (smee.I
 		return smee.Issue{}, errors.New("alert does not exist on issue")
 	}
 
-	c.Log.Info("Closing alert", zap.String("roomID", alert.Device.Room.ID), zap.String("issueID", issue.ID), zap.String("alertID", alert.ID), zap.String("deviceID", alert.Device.ID), zap.String("type", alert.Type))
+	c.Log.Info("Closing alert", "roomID", alert.Device.Room.ID, "issueID", issue.ID, "alertID", alert.ID, "deviceID", alert.Device.ID, "type", alert.Type)
 
 	alert.End = time.Now()
 	issue.Alerts[alert.ID] = alert
@@ -254,7 +254,7 @@ func (c *Cache) CloseAlert(ctx context.Context, issueID, alertID string) (smee.I
 	if hasActiveAlerts(issue) {
 		c.issues[issue.ID] = issue
 	} else {
-		c.Log.Info("Closing issue", zap.String("roomID", issue.Room.ID), zap.String("issueID", issueID))
+		c.Log.Info("Closing issue", "roomID", issue.Room.ID, "issueID", issueID)
 
 		issue.End = time.Now()
 		delete(c.issues, issue.ID)

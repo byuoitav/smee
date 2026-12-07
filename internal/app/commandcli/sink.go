@@ -7,7 +7,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -49,7 +48,7 @@ func (c *Client) Sink(ctx *gin.Context) {
 
 	stream, err := c.cli.Sink(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn(fmt.Sprintf("unable to sink device/room: %s", id), zap.Error(err))
+		c.log.Warn(fmt.Sprintf("unable to sink device/room: %s", id), "err", err)
 		ctx.JSON(http.StatusInternalServerError, "unable to sink")
 		return
 	}
@@ -62,7 +61,7 @@ func (c *Client) Sink(ctx *gin.Context) {
 		if err == io.EOF {
 			break
 		} else if err != nil {
-			c.log.Warn("error receiving on the stream", zap.Error(err))
+			c.log.Warn("error receiving on the stream", "err", err)
 			ctx.JSON(http.StatusInternalServerError, "error occurred while sinking")
 			return
 		}

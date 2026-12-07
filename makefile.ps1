@@ -35,10 +35,8 @@ $TAG = Get-ImageTag
 Write-Host "The TAG is: $TAG"
 
 function Deps {
-	if (-not (Test-Path -LiteralPath "vendor/modules.txt")) {
-		throw "Checked-in Go dependencies are missing. Restore vendor/modules.txt or run 'go mod vendor' to refresh vendor/."
-	}
-	Write-Host "Using checked-in Go dependencies from vendor/."
+	Write-Host "Downloading Go module dependencies from go.mod..."
+	Invoke-Checked "go" @("mod", "download")
 }
 
 function Generate-Proto {

@@ -5,7 +5,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -49,18 +48,18 @@ func (c *Client) Screenshot(ctx *gin.Context) {
 		if s, ok := status.FromError(err); ok {
 			switch s.Code() {
 			case codes.Unavailable:
-				c.log.Warn("unable to get screenshot", zap.Error(err))
+				c.log.Warn("unable to get screenshot", "err", err)
 				ctx.JSON(http.StatusInternalServerError, "unable to get screenshot")
 			case codes.Unauthenticated:
-				c.log.Warn("unable to get screenshot", zap.Error(err))
+				c.log.Warn("unable to get screenshot", "err", err)
 				ctx.JSON(http.StatusInternalServerError, "unable to get screenshot")
 			default:
-				c.log.Warn("unable to get screenshot", zap.Error(err))
+				c.log.Warn("unable to get screenshot", "err", err)
 				ctx.JSON(http.StatusInternalServerError, "unable to get screenshot")
 			}
 		}
 	case resp == nil:
-		c.log.Warn("unable to get screenshot", zap.Error(err))
+		c.log.Warn("unable to get screenshot", "err", err)
 		ctx.JSON(http.StatusInternalServerError, "unable to get screenshot")
 	}
 

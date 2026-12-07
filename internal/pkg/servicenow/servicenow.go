@@ -6,16 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/byuoitav/auth/wso2"
-	"go.uber.org/zap"
 )
 
 type Client struct {
 	Client *wso2.Client
-	Log    *zap.Logger
+	Log    *slog.Logger
 }
 
 type Incident struct {
@@ -106,7 +106,7 @@ func (c *Client) IncidentByNumber(ctx context.Context, number string) (Incident,
 	case 1:
 		return wrapper.Result[0], nil
 	default:
-		c.Log.Error("multiple ServiceNow incidents matched number", zap.String("number", number), zap.Int("matchCount", len(wrapper.Result)))
+		c.Log.Error("multiple ServiceNow incidents matched number", "number", number, "matchCount", len(wrapper.Result))
 		return Incident{}, errors.New("number matches multiple incidents")
 	}
 }

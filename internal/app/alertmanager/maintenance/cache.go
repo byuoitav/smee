@@ -3,16 +3,16 @@ package maintenance
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"go.uber.org/zap"
 )
 
 type Cache struct {
 	MaintenanceStore smee.MaintenanceStore
-	Log              *zap.Logger
+	Log              *slog.Logger
 
 	rooms   map[string]smee.MaintenanceInfo
 	roomsMu sync.RWMutex
@@ -37,7 +37,7 @@ func (c *Cache) Sync(ctx context.Context) error {
 		}
 	}
 
-	c.Log.Info("Finished maintenance cache sync", zap.Int("roomsInMaintenance", len(c.rooms)), zap.Duration("elapsed", time.Since(started)))
+	c.Log.Info("Finished maintenance cache sync", "roomsInMaintenance", len(c.rooms), "elapsed", time.Since(started))
 	return nil
 }
 

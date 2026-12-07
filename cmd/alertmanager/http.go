@@ -11,8 +11,6 @@ import (
 	"github.com/byuoitav/auth/session/cookiestore"
 	"github.com/byuoitav/smee/internal/app/alertmanager/handlers"
 	"github.com/gin-gonic/gin"
-	adapter "github.com/gwatts/gin-adapter"
-	"go.uber.org/zap"
 )
 
 func (d *Deps) buildHTTPServer(ctx context.Context) {
@@ -22,7 +20,7 @@ func (d *Deps) buildHTTPServer(ctx context.Context) {
 
 	d.httpListener, err = lc.Listen(ctx, "tcp", fmt.Sprintf(":%d", d.Port))
 	if err != nil {
-		d.log.Fatal("unable to bind listener", zap.Error(err))
+		fatal(d.log, "unable to bind listener", "err", err)
 	}
 
 	d.handlers = &handlers.Handlers{
@@ -42,9 +40,9 @@ func (d *Deps) buildHTTPServer(ctx context.Context) {
 	//auth
 	if !d.disableAuth {
 		if d.opa.URL == "" {
-			d.log.Fatal("No OPA URL was set, but authz has not been disabled")
+			fatal(d.log, "No OPA URL was set, but authz has not been disabled")
 		}
-		r.Use(adapter.Wrap(d.wso2.AuthCodeMiddleware(sessionStore, "smee")))
+		r.Use(wrapHTTPMiddleware(d.wso2.AuthCodeMiddleware(sessionStore, "smee")))
 		r.Use(d.opa.Authorize())
 	}
 
@@ -90,4 +88,22 @@ func (d *Deps) buildHTTPServer(ctx context.Context) {
 	api.PUT("/commands/screenshot/:id", d.commandClient.Screenshot)
 
 	d.httpServer = r
+}
+
+func wrapHTTPMiddleware(middleware func(http.Handler) http.Handler) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		calledNext := false
+		next := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			calledNext = true
+			previousRequest := c.Request
+			c.Request = request
+			defer func() { c.Request = previousRequest }()
+			c.Next()
+		})
+
+		middleware(next).ServeHTTP(c.Writer, c.Request)
+		if !calledNext {
+			c.Abort()
+		}
+	}
 }

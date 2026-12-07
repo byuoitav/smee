@@ -6,7 +6,6 @@ import (
 
 	avcli "github.com/byuoitav/smee/proto"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"google.golang.org/grpc"
 )
 
@@ -48,7 +47,7 @@ func (c *Client) CloseIssueByRoom(ctx *gin.Context) {
 	var results response
 	_, err = c.cli.CloseMonitoringIssue(ctx.Request.Context(), args, grpc.PerRPCCredentials(auth))
 	if err != nil {
-		c.log.Warn("unable to close issue", zap.Error(err))
+		c.log.Warn("unable to close issue", "err", err)
 		ctx.JSON(http.StatusInternalServerError, fmt.Sprintf("unable to close issue for room: %s", id))
 		return
 	}

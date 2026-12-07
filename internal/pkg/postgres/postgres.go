@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"github.com/byuoitav/smee/internal/smee"
 	"github.com/jackc/pgx/v4/pgxpool"
-	"go.uber.org/zap"
 )
 
 type Client struct {
-	Log  *zap.Logger
+	Log  *slog.Logger
 	pool *pgxpool.Pool
 }
 
@@ -28,7 +28,7 @@ func New(ctx context.Context, connString string) (*Client, error) {
 	}
 
 	return &Client{
-		Log:  zap.NewNop(),
+		Log:  slog.Default(),
 		pool: pool,
 	}, nil
 }
@@ -62,7 +62,7 @@ func (c *Client) CreateAlert(ctx context.Context, smeeAlert smee.Alert) (smee.Is
 		}
 
 		issID = iss.ID
-		c.Log.Info("Created issue", zap.String("roomID", iss.CouchRoomID), zap.Int("issueID", issID))
+		c.Log.Info("Created issue", "roomID", iss.CouchRoomID, "issueID", issID)
 	case err != nil:
 		return smee.Issue{}, fmt.Errorf("unable to get active issue: %w", err)
 	}
@@ -81,7 +81,7 @@ func (c *Client) CreateAlert(ctx context.Context, smeeAlert smee.Alert) (smee.Is
 		return smee.Issue{}, fmt.Errorf("unable to create alert: %w", err)
 	}
 
-	c.Log.Info("Created alert", zap.String("roomID", a.CouchRoomID), zap.Int("issueID", issID), zap.Int("alertID", a.ID), zap.String("deviceID", a.CouchDeviceID), zap.String("type", a.AlertType))
+	c.Log.Info("Created alert", "roomID", a.CouchRoomID, "issueID", issID, "alertID", a.ID, "deviceID", a.CouchDeviceID, "type", a.AlertType)
 
 	if err := c.unacknowledgeIssue(ctx, tx, issID); err != nil {
 		return smee.Issue{}, fmt.Errorf("unable to unaknowledge issue: %w", err)

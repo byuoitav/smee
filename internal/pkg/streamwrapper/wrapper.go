@@ -4,16 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"go.uber.org/zap"
 )
 
 type StreamWrapper struct {
 	EventStreamer smee.EventStreamer
-	Log           *zap.Logger
+	Log           *slog.Logger
 
 	once      sync.Once
 	mu        sync.Mutex
@@ -52,7 +52,7 @@ func (s *StreamWrapper) Stream(ctx context.Context) (smee.EventStream, error) {
 			delete(s.streams, wrapped)
 			close(wrapped.events)
 			if s.Log != nil {
-				s.Log.Debug("Unable to open shared event stream", zap.Error(err))
+				s.Log.Debug("Unable to open shared event stream", "err", err)
 			}
 			return nil, fmt.Errorf("unable to create base stream: %w", err)
 		}
@@ -60,7 +60,7 @@ func (s *StreamWrapper) Stream(ctx context.Context) (smee.EventStream, error) {
 		go s.startStream(stream)
 		s.streaming = true
 	} else if s.Log != nil {
-		s.Log.Debug("Attached consumer to shared event stream", zap.Int("consumerCount", len(s.streams)))
+		s.Log.Debug("Attached consumer to shared event stream", "consumerCount", len(s.streams))
 	}
 
 	return wrapped, nil
@@ -76,7 +76,7 @@ func (s *StreamWrapper) startStream(stream smee.EventStream) {
 		outageStarted = time.Now()
 		outageReported = true
 		if s.Log != nil {
-			s.Log.Warn(message, zap.Error(err))
+			s.Log.Warn(message, "err", err)
 		}
 	}
 	markRecovered := func() {
@@ -84,7 +84,7 @@ func (s *StreamWrapper) startStream(stream smee.EventStream) {
 			return
 		}
 		if s.Log != nil {
-			s.Log.Info("Shared event stream recovered", zap.Duration("outageDuration", time.Since(outageStarted)))
+			s.Log.Info("Shared event stream recovered", "outageDuration", time.Since(outageStarted))
 		}
 		outageReported = false
 	}
