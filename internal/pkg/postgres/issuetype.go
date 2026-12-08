@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"github.com/jackc/pgx/v4"
 )
 
 type issuetype struct {
@@ -16,20 +15,21 @@ type issuetype struct {
 
 func (c *Client) IssueType(ctx context.Context) (map[string]smee.IssueType, error) {
 	service := make(map[string]smee.IssueType)
-	var issT issuetype
-
-	_, err := c.pool.QueryFunc(ctx,
-		"SELECT * FROM alert_types",
-		[]interface{}{},
-		[]interface{}{&issT.AlertTypeId, &issT.KbArticle},
-		func(pgx.QueryFuncRow) error {
-			smeeSN := convertIssueType(issT)
-			service[smeeSN.IdAlertType] = smeeSN
-			return nil
-		},
-	)
+	rows, err := c.pool.Query(ctx, "SELECT * FROM alert_types")
 	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
+		return nil, fmt.Errorf("unable to query alert types: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var issT issuetype
+		if err := rows.Scan(&issT.AlertTypeId, &issT.KbArticle); err != nil {
+			return nil, fmt.Errorf("unable to scan alert type: %w", err)
+		}
+		smeeSN := convertIssueType(issT)
+		service[smeeSN.IdAlertType] = smeeSN
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read alert types: %w", err)
 	}
 	return service, nil
 }

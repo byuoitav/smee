@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 type alert struct {
@@ -74,27 +74,20 @@ func (c *Client) acknowledgeAlertsforIssue(ctx context.Context, tx pgx.Tx, issue
 
 func (c *Client) queryAlerts(ctx context.Context, tx pgx.Tx, query string, args ...interface{}) ([]alert, error) {
 	var alerts []alert
-	var a alert
-
-	_, err := tx.QueryFunc(ctx, query, args,
-		[]interface{}{&a.ID, &a.IssueID, &a.CouchRoomID, &a.CouchDeviceID, &a.AlertType, &a.StartTime, &a.EndTime, &a.AcknowledgedBy, &a.AcknowledgeTime},
-		func(pgx.QueryFuncRow) error {
-			alerts = append(alerts, alert{
-				ID:              a.ID,
-				IssueID:         a.IssueID,
-				CouchRoomID:     a.CouchRoomID,
-				CouchDeviceID:   a.CouchDeviceID,
-				AlertType:       a.AlertType,
-				StartTime:       a.StartTime,
-				EndTime:         a.EndTime,
-				AcknowledgedBy:  a.AcknowledgedBy,
-				AcknowledgeTime: a.AcknowledgeTime,
-			})
-			return nil
-		},
-	)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
+		return nil, fmt.Errorf("unable to query: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a alert
+		if err := rows.Scan(&a.ID, &a.IssueID, &a.CouchRoomID, &a.CouchDeviceID, &a.AlertType, &a.StartTime, &a.EndTime, &a.AcknowledgedBy, &a.AcknowledgeTime); err != nil {
+			return nil, fmt.Errorf("unable to scan alert: %w", err)
+		}
+		alerts = append(alerts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read alerts: %w", err)
 	}
 
 	return alerts, nil
@@ -124,41 +117,39 @@ func (c *Client) activeAlertsByType(ctx context.Context, tx pgx.Tx, typ string) 
 }
 
 func (c *Client) activeAlertCount(ctx context.Context, tx pgx.Tx, issueID int) (int, error) {
-	var ids []int
-	var id int
-
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT id FROM alerts WHERE issue_id = $1 AND end_time is NULL",
-		[]interface{}{issueID},
-		[]interface{}{&id},
-		func(pgx.QueryFuncRow) error {
-			ids = append(ids, id)
-			return nil
-		},
+		issueID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("unable to queryFunc: %w", err)
+		return 0, fmt.Errorf("unable to query active alerts: %w", err)
 	}
-
-	return len(ids), nil
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("unable to read active alerts: %w", err)
+	}
+	return count, nil
 }
 
 func (c *Client) unacknowledgedAlertCount(ctx context.Context, tx pgx.Tx, issueID int) (int, error) {
-	var ids []int
-	var id int
-
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT id FROM alerts WHERE issue_id = $1 AND acknowledge_time is NULL",
-		[]interface{}{issueID},
-		[]interface{}{&id},
-		func(pgx.QueryFuncRow) error {
-			ids = append(ids, id)
-			return nil
-		},
+		issueID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("unable to queryFunc: %w", err)
+		return 0, fmt.Errorf("unable to query unacknowledged alerts: %w", err)
 	}
-
-	return len(ids), nil
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("unable to read unacknowledged alerts: %w", err)
+	}
+	return count, nil
 }

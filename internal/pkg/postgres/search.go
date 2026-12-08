@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 func (c *Client) ActiveIssue(ctx context.Context, roomID string) (smee.Issue, error) {
@@ -49,27 +49,22 @@ func (c *Client) ActiveIssues(ctx context.Context) ([]smee.Issue, error) {
 	}()
 
 	var issues []issue
-	var iss issue
-	_, err = tx.QueryFunc(ctx,
-		"SELECT * FROM issues WHERE end_time IS NULL ORDER BY id",
-		[]interface{}{},
-		[]interface{}{&iss.ID, &iss.CouchRoomID, &iss.StartTime, &iss.EndTime, &iss.AcknowledgedBy, &iss.AcknowledgedTime, &iss.StatusMsg},
-		func(pgx.QueryFuncRow) error {
-			item := iss
-			if iss.EndTime != nil {
-				endTime := *iss.EndTime
-				item.EndTime = &endTime
-			}
-			if iss.AcknowledgedTime != nil {
-				acknowledgedTime := *iss.AcknowledgedTime
-				item.AcknowledgedTime = &acknowledgedTime
-			}
-			issues = append(issues, item)
-			return nil
-		},
-	)
+	rows, err := tx.Query(ctx, "SELECT * FROM issues WHERE end_time IS NULL ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("unable to get active issues: %w", err)
+	}
+	for rows.Next() {
+		var iss issue
+		if err := rows.Scan(&iss.ID, &iss.CouchRoomID, &iss.StartTime, &iss.EndTime, &iss.AcknowledgedBy, &iss.AcknowledgedTime, &iss.StatusMsg); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("unable to scan active issue: %w", err)
+		}
+		issues = append(issues, iss)
+	}
+	rowsErr := rows.Err()
+	rows.Close()
+	if rowsErr != nil {
+		return nil, fmt.Errorf("unable to read active issues: %w", rowsErr)
 	}
 	c.Log.Debug("Loaded active issue rows", "issueCount", len(issues), "elapsed", time.Since(started))
 	if len(issues) == 0 {
@@ -151,40 +146,47 @@ func issueIDPlaceholders(ids []int) (string, []interface{}) {
 
 func queryIncidentMappings(ctx context.Context, tx pgx.Tx, placeholders string, args ...interface{}) ([]incidentMapping, error) {
 	var incs []incidentMapping
-	var inc incidentMapping
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT * FROM sn_incident_mappings WHERE issue_id IN ("+placeholders+") ORDER BY issue_id, sn_sys_id",
-		args,
-		[]interface{}{&inc.IssueID, &inc.SNSysID, &inc.SNTicketNumber},
-		func(pgx.QueryFuncRow) error {
-			incs = append(incs, inc)
-			return nil
-		},
+		args...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to query incident mappings: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var inc incidentMapping
+		if err := rows.Scan(&inc.IssueID, &inc.SNSysID, &inc.SNTicketNumber); err != nil {
+			return nil, fmt.Errorf("unable to scan incident mapping: %w", err)
+		}
+		incs = append(incs, inc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read incident mappings: %w", err)
 	}
 	return incs, nil
 }
 
 func queryIssueEvents(ctx context.Context, tx pgx.Tx, placeholders string, args ...interface{}) ([]issueEvent, error) {
 	var events []issueEvent
-	var event issueEvent
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT * FROM issue_events WHERE issue_id IN ("+placeholders+") ORDER BY issue_id, id",
-		args,
-		[]interface{}{&event.ID, &event.IssueID, &event.Time, &event.EventType, &event.Data},
-		func(pgx.QueryFuncRow) error {
-			data := append(event.Data[:0:0], event.Data...)
-			events = append(events, issueEvent{
-				ID: event.ID, IssueID: event.IssueID, Time: event.Time,
-				EventType: event.EventType, Data: data,
-			})
-			return nil
-		},
+		args...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to query issue events: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event issueEvent
+		if err := rows.Scan(&event.ID, &event.IssueID, &event.Time, &event.EventType, &event.Data); err != nil {
+			return nil, fmt.Errorf("unable to scan issue event: %w", err)
+		}
+		event.Data = append(event.Data[:0:0], event.Data...)
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read issue events: %w", err)
 	}
 	return events, nil
 }

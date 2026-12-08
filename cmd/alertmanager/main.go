@@ -86,7 +86,22 @@ func main() {
 	flag.StringVar(&deps.CouchUsername, "couch-username", "", "")
 	flag.StringVar(&deps.CouchPassword, "couch-password", "", "")
 	flag.StringVar(&deps.WebRoot, "web-root", "/website", "The location on the filesystem of the root of the website files")
-	flag.Parse()
+	args := os.Args[1:]
+	// Compose and existing deployments invoke the service as `smee run --flag value`.
+	// The standard flag package stops at the first positional argument, so remove
+	// the supported subcommand before parsing the remaining options.
+	if len(args) > 0 && args[0] == "run" {
+		args = args[1:]
+	}
+	if err := flag.CommandLine.Parse(args); err != nil {
+		fatal(slog.Default(), "unable to parse command-line flags", "err", err)
+	}
+	// Compose service env_file values are available inside the container but
+	// are not used to interpolate ${...} in the Compose command. Fall back to
+	// the container environment when --postgres-url was omitted or expanded empty.
+	if deps.PostgresURL == "" {
+		deps.PostgresURL = os.Getenv("POSTGRES_URL")
+	}
 
 	deps.build()
 	defer deps.cleanup()

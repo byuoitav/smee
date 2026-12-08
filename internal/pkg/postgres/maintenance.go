@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 type maintenanceInfo struct {
@@ -19,20 +19,23 @@ type maintenanceInfo struct {
 
 func (c *Client) RoomsInMaintenance(ctx context.Context) (map[string]smee.MaintenanceInfo, error) {
 	maint := make(map[string]smee.MaintenanceInfo)
-	var info maintenanceInfo
-
-	_, err := c.pool.QueryFunc(ctx,
+	rows, err := c.pool.Query(ctx,
 		"SELECT * FROM room_maintenance_couch WHERE now() BETWEEN start_time AND end_time",
-		[]interface{}{},
-		[]interface{}{&info.CouchRoomID, &info.StartTime, &info.EndTime, &info.Note},
-		func(pgx.QueryFuncRow) error {
-			smeeInfo := convertMaintenanceInfo(info)
-			maint[smeeInfo.RoomID] = smeeInfo
-			return nil
-		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
+		return nil, fmt.Errorf("unable to query room maintenance: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var info maintenanceInfo
+		if err := rows.Scan(&info.CouchRoomID, &info.StartTime, &info.EndTime, &info.Note); err != nil {
+			return nil, fmt.Errorf("unable to scan room maintenance: %w", err)
+		}
+		smeeInfo := convertMaintenanceInfo(info)
+		maint[smeeInfo.RoomID] = smeeInfo
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read room maintenance: %w", err)
 	}
 
 	return maint, nil

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 type issue struct {

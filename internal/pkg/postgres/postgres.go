@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/byuoitav/smee/internal/smee"
-	"github.com/jackc/pgx/v4/pgxpool"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Client struct {
@@ -17,14 +18,22 @@ type Client struct {
 }
 
 func New(ctx context.Context, connString string) (*Client, error) {
+	if strings.TrimSpace(connString) == "" {
+		return nil, fmt.Errorf("PostgreSQL connection URL is empty; provide --postgres-url")
+	}
+
 	config, err := pgxpool.ParseConfig(connString)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse connString: %w", err)
 	}
 
-	pool, err := pgxpool.ConnectConfig(ctx, config)
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("unable to connect to PostgreSQL: %w", err)
 	}
 
 	return &Client{

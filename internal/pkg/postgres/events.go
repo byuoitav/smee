@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 type issueEvent struct {
@@ -19,29 +19,24 @@ type issueEvent struct {
 
 func (c *Client) issueEvents(ctx context.Context, tx pgx.Tx, issueID int) ([]issueEvent, error) {
 	var events []issueEvent
-	var event issueEvent
-
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT * FROM issue_events WHERE issue_id = $1",
-		[]interface{}{issueID},
-		[]interface{}{&event.ID, &event.IssueID, &event.Time, &event.EventType, &event.Data},
-		func(pgx.QueryFuncRow) error {
-			tmp := make(json.RawMessage, len(event.Data))
-			copy(tmp, event.Data)
-
-			events = append(events, issueEvent{
-				ID:        event.ID,
-				IssueID:   event.IssueID,
-				Time:      event.Time,
-				EventType: event.EventType,
-				Data:      tmp,
-			})
-
-			return nil
-		},
+		issueID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
+		return nil, fmt.Errorf("unable to query issue events: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event issueEvent
+		if err := rows.Scan(&event.ID, &event.IssueID, &event.Time, &event.EventType, &event.Data); err != nil {
+			return nil, fmt.Errorf("unable to scan issue event: %w", err)
+		}
+		event.Data = append(json.RawMessage(nil), event.Data...)
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read issue events: %w", err)
 	}
 
 	return events, nil

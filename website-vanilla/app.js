@@ -7,7 +7,7 @@
   const state = {
     timer: 0,
     toastTimer: 0,
-    dashboard: { issues: [], filter: "", showMaintenance: true, sort: "age", direction: "desc", pageSize: 16, pages: {} },
+    dashboard: { issues: [], filter: "", deviceType: "all", showMaintenance: true, sort: "age", direction: "desc", pageSizes: { unacknowledged: 16, acknowledged: 16 }, pages: {} },
     rooms: { list: [], filter: "", onlyMaintenance: false },
     room: { id: "", issue: null, maintenance: {}, issueTypes: {}, alertSort: "start", alertDirection: "desc" },
     commands: []
@@ -15,6 +15,11 @@
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const toDate = value => value ? new Date(value) : null;
+  const alertDeviceType = alert => {
+    const deviceID = String(alert?.device?.id || alert?.device?.name || "");
+    const suffix = deviceID.split("-").pop();
+    return suffix.match(/^([A-Za-z]+)\d*$/)?.[1].toUpperCase() || "OTHER";
+  };
   const dateText = (value, options = {}) => {
     const date = toDate(value);
     return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", ...options }).format(date) : "—";
@@ -30,7 +35,9 @@
     return Boolean(item?.maintenanceStart && item?.maintenanceEnd && now >= new Date(item.maintenanceStart).getTime() && now <= new Date(item.maintenanceEnd).getTime());
   };
   const activeAlerts = issue => Object.values(issue?.alerts || {}).filter(alert => !alert.end);
-  const latestActiveAlertStart = issue => activeAlerts(issue)
+  const dashboardActiveAlerts = issue => activeAlerts(issue).filter(alert =>
+    state.dashboard.deviceType === "all" || alertDeviceType(alert) === state.dashboard.deviceType);
+  const latestActiveAlertStart = issue => dashboardActiveAlerts(issue)
     .map(alert => toDate(alert.start))
     .filter(date => date && !Number.isNaN(date.getTime()))
     .reduce((latest, date) => !latest || date > latest ? date : latest, null);
@@ -124,13 +131,14 @@
     return `<div class="page-heading"><div><h1>${esc(title)}</h1>${detail ? `<p>${esc(detail)}</p>` : ""}</div></div>`;
   }
 
-  function activeCount(issue) { return activeAlerts(issue).length; }
+  function activeCount(issue) { return dashboardActiveAlerts(issue).length; }
   function oldEnoughToShow(issue) {
-    return activeAlerts(issue).some(alert => Date.now() - new Date(alert.start).getTime() >= 120000);
+    return dashboardActiveAlerts(issue).some(alert => Date.now() - new Date(alert.start).getTime() >= 120000);
   }
   function issueSearchText(issue) {
     const values = [issue?.room?.id, issue?.room?.name];
     for (const alert of Object.values(issue?.alerts || {})) {
+      if (state.dashboard.deviceType !== "all" && alertDeviceType(alert) !== state.dashboard.deviceType) continue;
       values.push(alert.device?.id, alert.device?.name, alert.type);
     }
     return values.join(" ").toLowerCase();
@@ -165,7 +173,7 @@
   }
   function alertOverview(issue) {
     const grouped = new Map();
-    for (const alert of activeAlerts(issue)) {
+    for (const alert of dashboardActiveAlerts(issue)) {
       const label = alert.device?.name || alert.device?.id || "Unknown device";
       const name = label.split("-").length === 3 ? label.split("-")[2] : label;
       if (!grouped.has(alert.type)) grouped.set(alert.type, []);
@@ -187,15 +195,23 @@
     shell("dashboard");
     app.innerHTML = `<section class="page">${pageHeading("Dashboard", "Current room issues and alerts")}
       <div class="totals" id="dashboard-totals"><span class="loading">Loading issues…</span></div>
+      <section class="building-summary" id="building-summary" aria-labelledby="building-summary-title"></section>
       <div class="toolbar-row"><input class="search-input" id="dashboard-filter" type="search" placeholder="Filter by room, device, or alert type" aria-label="Filter issues">
+      <label class="device-type-field" for="device-type-filter">Device type <select id="device-type-filter" class="device-type-select"></select></label>
       <span class="spacer"></span><label class="check-field"><input id="show-maintenance" type="checkbox" checked> Show maintenance</label></div>
       <h2 class="subheading">Unacknowledged Issues</h2><div id="unacknowledged-table"></div>
       <h2 class="subheading">Acknowledged Issues</h2><div id="acknowledged-table"></div>
     </section>`;
     state.dashboard.filter = "";
+    state.dashboard.deviceType = "all";
     state.dashboard.showMaintenance = true;
     const filter = document.getElementById("dashboard-filter");
     filter.addEventListener("input", () => { state.dashboard.filter = filter.value; state.dashboard.pages = {}; renderDashboardTables(); });
+    document.getElementById("device-type-filter").addEventListener("change", event => {
+      state.dashboard.deviceType = event.target.value;
+      state.dashboard.pages = {};
+      renderDashboardTables();
+    });
     document.getElementById("show-maintenance").addEventListener("change", event => {
       state.dashboard.showMaintenance = event.target.checked;
       state.dashboard.pages = {};
@@ -230,29 +246,62 @@
 
   function renderOneIssueTable(containerID, issues, unacknowledged) {
     const pageKey = unacknowledged ? "unacknowledged" : "acknowledged";
+    const pageSize = state.dashboard.pageSizes[pageKey];
     const filtered = issues.filter(matchesDashboard).sort((a, b) => compare(a, b, state.dashboard.sort) * (state.dashboard.direction === "asc" ? 1 : -1));
-    const pageCount = Math.max(1, Math.ceil(filtered.length / state.dashboard.pageSize));
+    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
     const page = Math.min(state.dashboard.pages[pageKey] || 0, pageCount - 1);
     state.dashboard.pages[pageKey] = page;
-    const rows = filtered.slice(page * state.dashboard.pageSize, (page + 1) * state.dashboard.pageSize);
+    const rows = filtered.slice(page * pageSize, (page + 1) * pageSize);
     const cols = unacknowledged
       ? `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Latest Alert Age${sortIndicator("age")}</th><th class="actions-column">Acknowledge</th>`
       : `<th class="room-column sortable" data-sort="room">Room${sortIndicator("room")}</th><th class="maintenance-column">Maintenance</th><th class="count-column sortable" data-sort="count">Active Alerts${sortIndicator("count")}</th><th>Alerts</th><th class="age-column sortable" data-sort="age">Latest Alert Age${sortIndicator("age")}</th><th class="incident-column">Incident</th><th class="status-column">Status</th>`;
     document.getElementById(containerID).innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr>${cols}</tr></thead><tbody>${tableRows(rows, unacknowledged)}</tbody></table></div>
-      <div class="pager"><label>Rows per page <select data-page-size><option ${state.dashboard.pageSize === 16 ? "selected" : ""}>16</option><option ${state.dashboard.pageSize === 32 ? "selected" : ""}>32</option><option ${state.dashboard.pageSize === 64 ? "selected" : ""}>64</option></select></label>
-      <span>${filtered.length ? `${page * state.dashboard.pageSize + 1}–${Math.min((page + 1) * state.dashboard.pageSize, filtered.length)} of ${filtered.length}` : "0 of 0"}</span>
+      <div class="pager"><label>Rows per page <select data-page-size data-list="${pageKey}"><option ${pageSize === 16 ? "selected" : ""}>16</option><option ${pageSize === 32 ? "selected" : ""}>32</option><option ${pageSize === 64 ? "selected" : ""}>64</option></select></label>
+      <span>${filtered.length ? `${page * pageSize + 1}–${Math.min((page + 1) * pageSize, filtered.length)} of ${filtered.length}` : "0 of 0"}</span>
       <button type="button" aria-label="Previous page" data-page="prev" data-list="${pageKey}" ${page === 0 ? "disabled" : ""}>‹</button><button type="button" aria-label="Next page" data-page="next" data-list="${pageKey}" ${page + 1 >= pageCount ? "disabled" : ""}>›</button></div></div>`;
   }
 
   function renderDashboardTables() {
     const all = state.dashboard.issues;
-    const visible = all.filter(oldEnoughToShow);
-    const totalAlerts = all.reduce((sum, issue) => sum + activeCount(issue), 0);
-    document.getElementById("dashboard-totals").innerHTML = `<strong>Total Issues:</strong> ${all.length}<span class="muted"> &nbsp; · &nbsp; </span><strong>Total Active Alerts:</strong> ${totalAlerts}${visible.length < all.length ? `<span class="hint"> &nbsp; (${all.length - visible.length} issue${all.length - visible.length === 1 ? "" : "s"} hidden until an alert is 2 minutes old)</span>` : ""}`;
+    renderBuildingSummary(all);
+    const deviceTypeFilter = document.getElementById("device-type-filter");
+    if (deviceTypeFilter) {
+      const deviceTypes = new Set();
+      for (const issue of all) {
+        for (const alert of activeAlerts(issue)) deviceTypes.add(alertDeviceType(alert));
+      }
+      const selectedType = state.dashboard.deviceType;
+      if (selectedType !== "all") deviceTypes.add(selectedType);
+      deviceTypeFilter.innerHTML = `<option value="all">All device types</option>${[...deviceTypes].sort().map(type => `<option value="${esc(type)}">${esc(type)}</option>`).join("")}`;
+      deviceTypeFilter.value = selectedType;
+    }
+
+    const matchingIssues = state.dashboard.deviceType === "all"
+      ? all
+      : all.filter(issue => dashboardActiveAlerts(issue).length > 0);
+    const visible = matchingIssues.filter(oldEnoughToShow);
+    const totalAlerts = matchingIssues.reduce((sum, issue) => sum + activeCount(issue), 0);
+    document.getElementById("dashboard-totals").innerHTML = `<strong>Total Issues:</strong> ${matchingIssues.length}<span class="muted"> &nbsp; · &nbsp; </span><strong>Total Active Alerts:</strong> ${totalAlerts}${visible.length < matchingIssues.length ? `<span class="hint"> &nbsp; (${matchingIssues.length - visible.length} issue${matchingIssues.length - visible.length === 1 ? "" : "s"} hidden until an alert is 2 minutes old)</span>` : ""}`;
     const unacknowledged = all.filter(issue => !issue.acknowledgedTime);
     const acknowledged = all.filter(issue => Boolean(issue.acknowledgedTime));
     renderOneIssueTable("unacknowledged-table", unacknowledged, true);
     renderOneIssueTable("acknowledged-table", acknowledged, false);
+  }
+
+  function renderBuildingSummary(issues) {
+    const counts = new Map();
+    for (const issue of issues) {
+      if (isInMaintenance(issue) || dashboardActiveAlerts(issue).length === 0) continue;
+      const roomID = String(issue.room?.id || issue.room?.name || "").trim();
+      const building = roomID.split("-")[0].trim().toUpperCase();
+      if (building) counts.set(building, (counts.get(building) || 0) + 1);
+    }
+
+    const entries = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const list = entries.length
+      ? `<ul class="building-summary-list">${entries.map(([building, count]) => `<li>${esc(building)} (${count})</li>`).join("")}</ul>`
+      : `<p class="building-summary-empty">No active issues outside maintenance.</p>`;
+    document.getElementById("building-summary").innerHTML = `<h2 id="building-summary-title">Buildings with issues</h2>${list}`;
   }
 
   function getIssue(id) { return state.dashboard.issues.find(issue => String(issue.id) === String(id)); }
@@ -565,8 +614,9 @@
 
   document.addEventListener("change", event => {
     if (event.target.matches("select[data-page-size]")) {
-      state.dashboard.pageSize = Number(event.target.value);
-      state.dashboard.pages = {};
+      const pageKey = event.target.dataset.list;
+      state.dashboard.pageSizes[pageKey] = Number(event.target.value);
+      state.dashboard.pages[pageKey] = 0;
       renderDashboardTables();
     }
   });

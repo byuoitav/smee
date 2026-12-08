@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 )
 
 type incidentMapping struct {
@@ -15,24 +15,23 @@ type incidentMapping struct {
 
 func (c *Client) incidentMappings(ctx context.Context, tx pgx.Tx, issueID int) ([]incidentMapping, error) {
 	var incs []incidentMapping
-	var inc incidentMapping
-
-	_, err := tx.QueryFunc(ctx,
+	rows, err := tx.Query(ctx,
 		"SELECT * FROM sn_incident_mappings WHERE issue_id = $1",
-		[]interface{}{issueID},
-		[]interface{}{&inc.IssueID, &inc.SNSysID, &inc.SNTicketNumber},
-		func(pgx.QueryFuncRow) error {
-			incs = append(incs, incidentMapping{
-				IssueID:        inc.IssueID,
-				SNSysID:        inc.SNSysID,
-				SNTicketNumber: inc.SNTicketNumber,
-			})
-
-			return nil
-		},
+		issueID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("unable to queryFunc: %w", err)
+		return nil, fmt.Errorf("unable to query incident mappings: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var inc incidentMapping
+		if err := rows.Scan(&inc.IssueID, &inc.SNSysID, &inc.SNTicketNumber); err != nil {
+			return nil, fmt.Errorf("unable to scan incident mapping: %w", err)
+		}
+		incs = append(incs, inc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read incident mappings: %w", err)
 	}
 
 	return incs, nil
